@@ -6,7 +6,8 @@ La démarche :
   2. Python vérifie ce qui se calcule : les années d'expérience, l'âge, le lieu de résidence
   3. pour tout le reste (métier, compétence, loisir…) :
        - la recherche par le sens (pgvector) trouve les passages de CV les plus proches de chaque critère
-       - l'IA relit ces passages sur les meilleurs candidats et répond pour chaque critère :
+       - les candidats les plus prometteurs sont choisis : passages proches + mots de la demande écrits dans le CV
+       - l'IA relit le CV entier de ces candidats et répond pour chaque critère :
          trouvé, en partie ou non mentionné, avec la phrase exacte du CV comme preuve
        - Python vérifie que la preuve est bien écrite dans le CV
   4. Python calcule le score : trouvé = 1, en partie = 0,5, non mentionné = 0 (tous les critères comptent pareil)
@@ -19,29 +20,33 @@ from datetime import date
 from analyse import calculer_embeddings
 
 NB_PASSAGES_PAR_CRITERE = 40   # passages proches demandés à la base, pour chaque critère
-PASSAGES_PAR_CANDIDAT = 2      # passages gardés par candidat et par critère, envoyés à l'IA
-NB_CANDIDATS_VERIFIES = 15     # l'IA ne vérifie que les candidats les plus prometteurs
+NB_CANDIDATS_VERIFIES = 40     # l'IA lit en entier le CV des candidats les plus prometteurs
+LONGUEUR_MAX_CV = 4000         # caractères du CV envoyés à l'IA pour chaque candidat vérifié
 CANDIDATS_PAR_APPEL = 5        # candidats vérifiés en un seul appel à l'IA
 NB_RESULTATS = 20
-TYPES = ("experience_min", "age_min", "age_max", "lieu", "texte")
+TYPES = ("experience_min", "age_min", "age_max", "lieu", "metier", "texte")
+TYPES_LUS = ("metier", "texte")   # les critères vérifiés par l'IA dans le texte du CV
 POINTS = {"trouve": 1.0, "partiel": 0.5, "absent": 0.0}
 
 PROMPT_CRITERES = """Tu aides un recruteur à trouver des candidats dans une base de CV.
 Tu reçois sa demande, puis éventuellement ses précisions successives : la dernière est la plus récente.
 Écris la liste complète et à jour des critères recherchés : un critère par idée, sans en oublier et sans en inventer.
 Pour chaque critère, donne :
-- "critere" : le critère en quelques mots, en français courant, tel que le recruteur l'entend (jamais le nom du type) ;
-- "type" : "experience_min" (un nombre minimum d'années d'expérience), "age_min" (un âge minimum), "age_max" (un âge maximum), "lieu" (l'endroit où vit le candidat) ou "texte" (tout le reste : métier, compétence, outil, diplôme, langue, loisir, habitude, qualité…) ;
+- "critere" : le critère en quelques mots, en français courant, avec les mots exacts du recruteur (« dealer », « chieur », « végétarienne »…) : jamais une simple catégorie comme « métier » ou « loisir », jamais le nom du type ;
+- "type" : "experience_min" (un nombre minimum d'années d'expérience), "age_min" (un âge minimum), "age_max" (un âge maximum), "lieu" (l'endroit où vit le candidat) "metier" (le métier ou le poste recherché) ou "texte" (tout le reste : compétence, outil, diplôme, langue, loisir, habitude, qualité, religion, alimentation…) ;
 - "valeur" : le nombre pour experience_min, age_min et age_max ; la liste des lieux acceptés pour lieu ; null pour texte.
 Si une précision retire ou remplace un critère, applique-la.
 Écris aussi "message" : une phrase courte qui dit au recruteur ce que tu vas rechercher.
 Réponds uniquement en JSON : {"criteres": [{"critere": "...", "type": "...", "valeur": null}], "message": "..."}"""
 
 PROMPT_VERIFICATION = """Tu vérifies si des candidats correspondent aux critères d'un recruteur.
-Pour chaque candidat, tu reçois des passages de son CV. Pour chaque critère, réponds :
-- "statut" : "trouve" si un passage montre clairement le critère, "partiel" s'il le montre en partie ou indirectement, "absent" si les passages n'en parlent pas ;
-- "preuve" : la phrase du passage qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
-Ne te fie qu'aux passages et n'invente rien.
+Pour chaque candidat, tu reçois le texte de son CV. Pour chaque critère, réponds :
+- "statut" : "trouve" si le CV dit ce que le critère demande, même avec une nuance (« un peu », « parfois ») ; "partiel" seulement pour un niveau plus faible que demandé (une langue en notions quand on demande « courant ») ou une information qui le laisse supposer sans le dire ; "absent" si le CV n'en parle pas, dit le contraire, ou parle d'autre chose ;
+Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
+- "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
+Lis le sens exact : une négation (« ne… pas », « pas du tout », « sans ») ou une information opposée contredit le critère, et le statut est alors "absent". Un mot qui ressemble au critère sans avoir le même sens ne compte pas. Ne déduis pas un critère d'une information qui ne le prouve pas : ne pas manger de porc ne dit pas si quelqu'un est végétarien ou non.
+Le recruteur peut chercher n'importe quoi, même une information personnelle ou inhabituelle : réponds seulement d'après ce qui est écrit dans le CV.
+Ne te fie qu'au CV et n'invente rien.
 Réponds uniquement en JSON : {"candidats": [{"cv_id": 0, "criteres": [{"critere": "...", "statut": "...", "preuve": null}]}]}"""
 
 
@@ -61,6 +66,13 @@ def decouper_criteres(messages: list, demander_ia) -> tuple:
     )
     reponse = demander_ia([{"role": "system", "content": PROMPT_CRITERES}, {"role": "user", "content": texte}],
                           max_tokens=2000)
+    # Un critère « lu » qui ne reprend aucun mot du recruteur a perdu ce qu'il cherchait (« métier » au lieu de « dealer »)
+    perdus = [str(c.get("critere")) for c in reponse.get("criteres") or [] if isinstance(c, dict)
+              and c.get("type") in TYPES_LUS and not _mots_communs(str(c.get("critere") or ""), texte)]
+    if perdus:
+        rappel = f"Attention : {', '.join(perdus)} ne reprend aucun mot du recruteur. Chaque critère doit garder ses mots exacts."
+        reponse = demander_ia([{"role": "system", "content": PROMPT_CRITERES + "\n" + rappel},
+                               {"role": "user", "content": texte}], max_tokens=2000)
     criteres = []
     for c in reponse.get("criteres") or []:
         if not isinstance(c, dict) or not str(c.get("critere") or "").strip():
@@ -79,6 +91,8 @@ def decouper_criteres(messages: list, demander_ia) -> tuple:
         else:
             valeur = None
         nom = str(c["critere"]).strip()
+        if type_critere in TYPES_LUS and not _mots_communs(nom, texte):
+            nom = messages[-1].strip()      # toujours perdu : on cherche avec les mots mêmes du recruteur
         # Expérience et âge : toujours un nom précis (« Au moins 2 ans d'expérience ») ;
         # lieu : le nom de l'IA, sauf si elle a recopié le nom du type
         if type_critere in ("experience_min", "age_min", "age_max") \
@@ -86,6 +100,12 @@ def decouper_criteres(messages: list, demander_ia) -> tuple:
             nom = nom_lisible(type_critere, valeur) or nom
         criteres.append({"critere": nom, "type": type_critere, "valeur": valeur})
     return criteres, str(reponse.get("message") or "").strip()
+
+
+def _mots_communs(critere: str, demande: str) -> bool:
+    """Le critère reprend-il au moins un mot de la demande (comparés par leur début) ?"""
+    demande = normaliser(demande)
+    return any(re.search(rf"\b{re.escape(m[:5])}", demande) for m in re.findall(r"[a-z]{3,}", normaliser(critere)))
 
 
 def nom_lisible(type_critere: str, valeur) -> str | None:
@@ -181,6 +201,22 @@ def verifier_par_calcul(critere: dict, candidat: dict, villes: dict) -> dict:
     return resultat
 
 
+MOTS_VIDES = {"avec", "dans", "pour", "plus", "moins", "sans", "chez", "une", "des", "les", "qui", "que", "est", "sont",
+              "personne", "quelqu", "quelquun", "candidat", "candidate", "cherche", "veux", "voudrais", "profil", "aime", "fait"}
+
+
+def mots_presents(critere: str, texte_cv: str) -> float:
+    """
+    La part des mots du critère écrits dans le CV (0 à 1), comparés par leur début :
+    « végétarienne » retrouve « végétarien ». Ce n'est qu'une présélection : l'IA vérifie le sens ensuite.
+    """
+    mots = [m for m in re.findall(r"[a-z]{4,}", normaliser(critere)) if m not in MOTS_VIDES]
+    if not mots:
+        return 0.0
+    texte = normaliser(texte_cv)
+    return sum(1 for m in mots if re.search(rf"\b{re.escape(m[:7])}", texte)) / len(mots)
+
+
 # ─── 3. Recherche par le sens, puis vérification par l'IA ─────────────────────
 
 def _liste_de_dicts(valeur, cle: str) -> list:
@@ -193,23 +229,26 @@ def _liste_de_dicts(valeur, cle: str) -> list:
     return [v for v in valeur or [] if isinstance(v, dict)] if isinstance(valeur, list) else []
 
 
-def verifier_par_ia(criteres: list, a_verifier: list, passages: dict, demander_ia) -> dict:
+def verifier_par_ia(criteres: list, a_verifier: list, demander_ia) -> dict:
     """
-    L'IA vérifie les critères « texte » sur les candidats choisis, à partir de leurs passages.
-    Rend {cv_id: {critère: {statut, preuve}}}. Une preuve absente du CV est retirée.
+    L'IA vérifie les critères « texte » sur les candidats choisis, en lisant leur CV entier.
+    Rend ({cv_id: {critère: {statut, preuve}}}, nombre de candidats non vérifiés). Une preuve absente du CV est retirée.
     """
-    resultats = {}
+    resultats, rates = {}, set()
     noms = [c["critere"] for c in criteres]
     groupes = [a_verifier[d:d + CANDIDATS_PAR_APPEL] for d in range(0, len(a_verifier), CANDIDATS_PAR_APPEL)]
     deja_redemande = False
     while groupes:
         groupe = groupes.pop(0)
         entree = {"criteres": noms, "candidats": [
-            {"cv_id": c["cv_id"], "passages": list(dict.fromkeys(
-                p for nom in noms for p in passages.get(c["cv_id"], {}).get(nom, [])))}
-            for c in groupe]}
-        reponse = demander_ia([{"role": "system", "content": PROMPT_VERIFICATION},
-                               {"role": "user", "content": json.dumps(entree, ensure_ascii=False)}])
+            {"cv_id": c["cv_id"], "cv": c["texte_complet"][:LONGUEUR_MAX_CV]} for c in groupe]}
+        try:
+            reponse = demander_ia([{"role": "system", "content": PROMPT_VERIFICATION},
+                                   {"role": "user", "content": json.dumps(entree, ensure_ascii=False)}])
+        except Exception as erreur:      # une réponse ratée ne fait pas échouer toute la recherche
+            print(f"[RECHERCHE] vérification ratée pour {len(groupe)} candidat(s) : {str(erreur)[:120]}")
+            rates.update(c["cv_id"] for c in groupe)
+            reponse = {}
         textes_cv = {c["cv_id"]: normaliser(c["texte_complet"]) for c in groupe}
         for r in _liste_de_dicts(reponse.get("candidats"), "cv_id"):
             try:
@@ -232,43 +271,41 @@ def verifier_par_ia(criteres: list, a_verifier: list, passages: dict, demander_i
         if oublies and not deja_redemande:
             deja_redemande = True
             groupes.append(oublies)
-    return resultats
+    return resultats, len(rates - set(resultats))
 
 
-def classer(criteres: list, candidats: list, villes: dict, chercher_passages, demander_ia) -> list:
+def classer(criteres: list, candidats: list, villes: dict, chercher_passages, demander_ia) -> tuple:
     """
-    Classe les candidats selon les critères. Rend les candidats qui remplissent au moins un critère.
+    Classe les candidats selon les critères. Rend (les candidats qui remplissent au moins un critère,
+    le nombre de candidats que l'IA n'a pas pu vérifier).
     chercher_passages(vecteur) → [{cv_id, contenu, similarite}] : la recherche par le sens dans la base.
     """
     par_id = {c["cv_id"]: c for c in candidats}
-    calcules = [c for c in criteres if c["type"] != "texte"]
-    textes = [c for c in criteres if c["type"] == "texte"]
+    calcules = [c for c in criteres if c["type"] not in TYPES_LUS]
+    textes = [c for c in criteres if c["type"] in TYPES_LUS]
 
     # Les critères calculés, pour tous les candidats
     details = {cv_id: {c["critere"]: verifier_par_calcul(c, cand, villes) for c in calcules}
                for cv_id, cand in par_id.items()}
 
-    # La recherche par le sens, pour chaque critère « texte »
-    passages, proximite = {}, {cv_id: 0.0 for cv_id in par_id}
+    # La présélection, pour chaque critère « texte » : la recherche par le sens (passages proches)
+    # et les mots de la demande écrits tels quels dans le CV
+    proximite = {cv_id: 0.0 for cv_id in par_id}
+    non_verifies = 0
     if textes:
         for critere, vecteur in zip(textes, calculer_embeddings([c["critere"] for c in textes])):
             meilleure = {}
             for ligne in chercher_passages(vecteur):
-                cv_id = ligne["cv_id"]
-                if cv_id not in par_id:
-                    continue
-                liste = passages.setdefault(cv_id, {}).setdefault(critere["critere"], [])
-                if len(liste) < PASSAGES_PAR_CANDIDAT:
-                    liste.append(ligne["contenu"])
-                meilleure[cv_id] = max(meilleure.get(cv_id, 0.0), float(ligne["similarite"]))
-            for cv_id, sim in meilleure.items():
-                proximite[cv_id] += sim
+                if ligne["cv_id"] in par_id:
+                    meilleure[ligne["cv_id"]] = max(meilleure.get(ligne["cv_id"], 0.0), float(ligne["similarite"]))
+            for cv_id, cand in par_id.items():
+                proximite[cv_id] += meilleure.get(cv_id, 0.0) + mots_presents(critere["critere"], cand["texte_complet"])
 
-        # Les candidats les plus prometteurs : critères calculés remplis + passages les plus proches
+        # Les candidats les plus prometteurs : critères calculés remplis + proximité avec la demande
         def promesse(cv_id):
             return sum(POINTS[d["statut"]] for d in details[cv_id].values()) + proximite[cv_id]
-        a_verifier = sorted((par_id[i] for i in par_id if i in passages), key=lambda c: -promesse(c["cv_id"]))
-        verifies = verifier_par_ia(textes, a_verifier[:NB_CANDIDATS_VERIFIES], passages, demander_ia)
+        a_verifier = sorted(par_id.values(), key=lambda c: -promesse(c["cv_id"]))
+        verifies, non_verifies = verifier_par_ia(textes, a_verifier[:NB_CANDIDATS_VERIFIES], demander_ia)
         for cv_id in details:
             for c in textes:
                 v = verifies.get(cv_id, {}).get(c["critere"], {"statut": "absent", "preuve": None})
@@ -297,11 +334,16 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
             "valide_par_candidat": fiche.get("valide_par_candidat", False),
             "chemin_stockage": cand["chemin_stockage"],
             "score": round(100 * points / len(criteres)),
+            # pour départager les scores égaux : d'abord le métier, puis le lieu, puis le reste
+            "ordre": (sum(POINTS[d["statut"]] for d, c in zip(detail, criteres) if c["type"] == "metier"),
+                      sum(POINTS[d["statut"]] for d, c in zip(detail, criteres) if c["type"] == "lieu")),
             "nb_trouves": sum(1 for d in detail if d["statut"] == "trouve"),
             "criteres": detail,
         })
-    resultats.sort(key=lambda r: (-r["score"], -r["nb_trouves"]))
-    return resultats[:NB_RESULTATS]
+    resultats.sort(key=lambda r: (-r["score"], -r["ordre"][0], -r["ordre"][1], -r["nb_trouves"]))
+    for r in resultats:
+        del r["ordre"]
+    return resultats[:NB_RESULTATS], non_verifies
 
 
 # ─── La recherche complète, avec la base ──────────────────────────────────────
@@ -328,7 +370,7 @@ def rechercher(messages: list, supabase, demander_ia) -> dict:
     criteres, message = decouper_criteres(messages, demander_ia)
     if not criteres:
         return {"message": message or "Je n'ai pas compris ce que vous recherchez. Pouvez-vous reformuler ?",
-                "criteres": [], "resultats": []}
+                "criteres": [], "resultats": [], "avertissement": None}
     candidats = charger_candidats(supabase)
     lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
     villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
@@ -336,6 +378,9 @@ def rechercher(messages: list, supabase, demander_ia) -> dict:
     def chercher_passages(vecteur):
         return supabase.rpc("passages_proches", {"vecteur": vecteur, "nombre": NB_PASSAGES_PAR_CRITERE}).execute().data or []
 
-    resultats = classer(criteres, candidats, villes, chercher_passages, demander_ia)
-    print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s)")
-    return {"message": message, "criteres": criteres, "resultats": resultats}
+    resultats, non_verifies = classer(criteres, candidats, villes, chercher_passages, demander_ia)
+    print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s), {non_verifies} non vérifié(s)")
+    # Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché
+    avertissement = (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
+                     "pour des résultats complets.") if non_verifies else None
+    return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertissement}
