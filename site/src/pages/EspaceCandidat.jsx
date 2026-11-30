@@ -44,6 +44,20 @@ function texteExperience(x) {
   return texte
 }
 
+// « Licence 3 Économie (Université FHB, 2019 – 2022) »
+function texteFormation(f) {
+  const precisions = [f.etablissement, f.periode].filter(Boolean).join(', ')
+  return f.intitule + (precisions ? ` (${precisions})` : '')
+}
+function texteCertification(c) {
+  const precisions = [c.organisme, c.periode].filter(Boolean).join(', ')
+  return c.intitule + (precisions ? ` (${precisions})` : '')
+}
+// « Tableau de bord des ventes (Power BI, Excel) »
+function texteProjet(p) {
+  return p.titre + (p.outils?.length ? ` (${p.outils.join(', ')})` : '')
+}
+
 function Ligne({ titre, children }) {
   return (
     <p className="py-1">
@@ -58,6 +72,8 @@ export function FicheIdentite({ fiche, profil }) {
   const age = ageDe(fiche)
   const experiences = fiche.experiences || []
   const liens = fiche.liens || []
+  const formations = fiche.formations || [], certifications = fiche.certifications || [], projets = fiche.projets || []
+  const competences = fiche.competences || [], langues = fiche.langues || []
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Fiche d'identité du CV</h3>
@@ -80,7 +96,14 @@ export function FicheIdentite({ fiche, profil }) {
       )}
       <div className="mt-3 border-t border-slate-100 pt-3">
         {experiences.length > 0 && <Ligne titre="Expériences">{experiences.map(texteExperience).join(', ')}</Ligne>}
-        {(fiche.rubriques || []).map((r) => <Ligne key={r.titre} titre={r.titre}>{r.contenu}</Ligne>)}
+        {/* Chaque partie importante a sa colonne ; une partie absente du CV n'est pas affichée */}
+        {formations.length > 0 && <Ligne titre={formations.length > 1 ? 'Formations' : 'Formation'}>{formations.map(texteFormation).join(', ')}</Ligne>}
+        {certifications.length > 0 && <Ligne titre={certifications.length > 1 ? 'Certifications' : 'Certification'}>{certifications.map(texteCertification).join(', ')}</Ligne>}
+        {projets.length > 0 && <Ligne titre={projets.length > 1 ? 'Projets' : 'Projet'}>{projets.map(texteProjet).join(', ')}</Ligne>}
+        {competences.length > 0 && <Ligne titre="Compétences">{competences.join(', ')}</Ligne>}
+        {langues.length > 0 && <Ligne titre={langues.length > 1 ? 'Langues' : 'Langue'}>{langues.map((l) => l.langue + (l.niveau ? ` (${l.niveau})` : '')).join(', ')}</Ligne>}
+        {/* Le surplus : tout le reste du CV, par rubrique (qualités, loisirs, habitudes…) */}
+        {(fiche.autres_informations || fiche.rubriques || []).map((r) => <Ligne key={r.titre} titre={r.titre}>{r.contenu}</Ligne>)}
       </div>
     </div>
   )

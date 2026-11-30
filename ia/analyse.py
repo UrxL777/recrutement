@@ -4,8 +4,10 @@ RecrutSmart : l'analyse d'un CV, en deux temps. Rien n'est enregistré tant que 
 1. PRÉPARER (route /preparer-cv) : rien n'est écrit en base
      - le site a extrait le texte du CV (JavaScript) et l'envoie
      - l'IA lit le texte brut et range tout ce qu'il contient : identité, métier, expériences,
-       puis une rubrique par sorte d'information (formations, projets, compétences… selon le CV)
-     - Python vérifie ce qui doit être exact : liens, e-mail, téléphone, dates, âge ; il CALCULE les années d'expérience
+       compétences, formations, certifications, projets, langues (chacun dans sa colonne),
+       puis le « surplus » par rubrique dans autres_informations (qualités, loisirs, habitudes…)
+     - Python vérifie ce qui doit être exact : liens, e-mail, téléphone, dates, âge ; il CALCULE les années d'expérience ;
+       il retire toute compétence, formation, certification, projet ou langue qui n'est pas écrit dans le CV
      - la fiche est rendue au site, qui l'affiche au candidat : s'il n'est pas d'accord, il redépose son CV
 2. PUBLIER (route /publier-cv) : le candidat a cliqué sur « Publier mon CV »
      - Python refait tous ses contrôles à partir du texte du CV (rien n'est pris tel quel du site)
@@ -14,6 +16,7 @@ RecrutSmart : l'analyse d'un CV, en deux temps. Rien n'est enregistré tant que 
      - le CV devient actif : les recruteurs peuvent le trouver
 """
 import re
+import unicodedata
 from datetime import date, datetime, timezone
 
 from fastembed import TextEmbedding
@@ -35,22 +38,30 @@ Chaque CV est écrit différemment : comprends chaque partie d'après son conten
 
 Règles :
 - N'invente rien et ne devine rien : seulement ce qui est écrit dans le CV. Une information absente vaut null ou une liste vide.
-- N'oublie rien : chaque information utile du CV doit se retrouver dans la fiche (identité, expériences ou rubriques).
+- N'oublie rien : chaque information du CV doit se retrouver dans la fiche, à sa place.
 - "nom" : le nom de famille ; "prenom" : tous les prénoms, tels qu'ils sont écrits.
 - "titre" : l'intitulé écrit en tête du CV (le métier ou le poste que le candidat s'attribue), recopié exactement comme il est écrit, sans rien changer, même s'il te semble mal formulé. Seulement si le CV n'a aucun intitulé, déduis le métier de l'ensemble du CV.
 - "date_naissance" au format AAAA-MM-JJ, seulement si elle est écrite. "age" : un nombre, seulement si l'âge est écrit (« 25 ans »).
 - "experiences" : les emplois et les stages. "debut" et "fin" au format AAAA-MM, ou AAAA si le mois n'est pas écrit ; "fin" vaut "aujourd'hui" pour un poste en cours, null si elle n'est pas écrite. "periode" : la période recopiée telle qu'elle est écrite, ou null.
-- "rubriques" : tout le reste du CV, rangé par sorte d'information, dans cet ordre quand elles existent : formations, diplômes, certifications, projets, compétences, langues, qualités, centres d'intérêt, puis tout ce qui reste (disponibilité, permis, situation familiale, habitudes, religion, et toute autre information). Ne crée une rubrique que si le CV en parle.
-  "titre" : le nom court de la rubrique (« Formations », « Projets », « Compétences »…).
-  "contenu" : une seule ligne, tous les éléments de la rubrique séparés par des virgules, chacun en quelques mots, avec la précision utile entre parenthèses (école, organisme, dates écrites comme dans le CV ou « en cours », niveau, outil).
-  La rubrique « Compétences » rassemble tous les langages, outils, logiciels et savoir-faire cités n'importe où dans le CV (y compris dans les expériences et les projets), chacun une seule fois.
-  Ne mets pas dans les rubriques le nom, le métier, le contact, les liens ni les expériences : ils ont déjà leur place.
+- "competences" : tous les langages, outils, logiciels et savoir-faire cités n'importe où dans le CV (y compris dans les expériences et les projets), chacun une seule fois, recopié avec les mots du CV (« Power BI », « gestion de stock »). Pas les qualités humaines (elles vont dans autres_informations).
+- "formations" : les diplômes, études et formations suivies (y compris en cours). "intitule" : le diplôme ou la formation avec les mots du CV ; "etablissement" : l'école, l'université ou le centre ; "periode" : les dates recopiées telles qu'elles sont écrites, ou « en cours », ou null.
+- "certifications" : les certificats et attestations obtenus. "intitule", "organisme", "periode" comme pour les formations.
+- "projets" : les projets réalisés (personnels, scolaires ou professionnels). "titre" : le nom du projet avec les mots du CV ; "description" : une phrase courte, seulement ce que dit le CV ; "outils" : les outils cités pour ce projet.
+- "langues" : chaque langue parlée, avec son niveau tel qu'il est écrit (ou null).
+- "autres_informations" : tout le reste du CV, par rubrique, dans cet ordre quand elles existent : qualités, centres d'intérêt et loisirs, puis tout ce qui reste (disponibilité, permis, situation familiale, habitudes, alimentation, religion, et toute autre information). Ne crée une rubrique que si le CV en parle.
+  "titre" : le nom court de la rubrique, en français, même si le CV utilise un autre mot (« Qualités » pour soft skills ou savoir-être, « Centres d'intérêt » pour hobbies ou loisirs, « Permis », « Alimentation », « Religion », « Disponibilité »…) ; "contenu" : une seule ligne, les éléments séparés par des virgules, sans point final.
+  Ne répète pas ici ce qui a déjà sa place (nom, métier, contact, liens, expériences, compétences, formations, certifications, projets, langues).
 
 Réponds uniquement en JSON :
 {"nom": texte ou null, "prenom": texte ou null, "date_naissance": texte ou null, "age": nombre ou null,
  "email": texte ou null, "telephone": texte ou null, "localisation": texte ou null, "titre": texte ou null,
  "experiences": [{"poste": texte, "entreprise": texte ou null, "debut": texte ou null, "fin": texte ou null, "periode": texte ou null}],
- "rubriques": [{"titre": texte, "contenu": texte}]}"""
+ "competences": [texte],
+ "formations": [{"intitule": texte, "etablissement": texte ou null, "periode": texte ou null}],
+ "certifications": [{"intitule": texte, "organisme": texte ou null, "periode": texte ou null}],
+ "projets": [{"titre": texte, "description": texte ou null, "outils": [texte]}],
+ "langues": [{"langue": texte, "niveau": texte ou null}],
+ "autres_informations": [{"titre": texte, "contenu": texte}]}"""
 
 
 # ─── Les contrôles Python ─────────────────────────────────────────────────────
@@ -205,6 +216,80 @@ def _normaliser_espaces(t: str) -> str:
     return re.sub(r"\s+", " ", (t or "").lower()).replace("–", "-").replace("—", "-")
 
 
+MOTS_VIDES = {"de", "du", "des", "la", "le", "les", "et", "en", "au", "aux", "un", "une", "pour", "par", "sur", "avec", "dans", "of", "the", "and", "in"}
+
+
+def _simplifier(t: str) -> str:
+    """Minuscules, sans accents ni ponctuation : « Développement Web » et « developpement-web » se comparent."""
+    t = unicodedata.normalize("NFD", str(t or "").lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+#]+", " ", t)).strip()
+
+
+def ecrit_dans_le_cv(valeur, texte_simplifie: str, part_min: float = 0.6) -> bool:
+    """
+    Vrai si l'élément est écrit dans le CV (l'IA ne l'a pas inventé) :
+    tel quel, ou au moins part_min des mots importants présents (l'IA a pu remettre les mots dans un autre ordre).
+    """
+    v = _simplifier(valeur)
+    if not v:
+        return False
+    if re.search(rf"(?<![a-z0-9]){re.escape(v)}(?![a-z0-9])", texte_simplifie):
+        return True
+    mots = [m for m in v.split() if m not in MOTS_VIDES and len(m) > 1]
+    if not mots:
+        return False
+    trouves = sum(1 for m in mots if re.search(rf"(?<![a-z0-9]){re.escape(m)}(?![a-z0-9])", texte_simplifie))
+    return trouves / len(mots) >= part_min
+
+
+def _liste_textes(valeurs) -> list:
+    return [t for t in (_texte(v) for v in (valeurs or []) if not isinstance(v, (dict, list))) if t]
+
+
+def _sans_doublons(elements: list, cle) -> list:
+    vus, garde = set(), []
+    for e in elements:
+        k = _simplifier(cle(e))
+        if k and k not in vus:
+            vus.add(k); garde.append(e)
+    return garde
+
+
+def controler_parties(brute: dict, texte: str) -> dict:
+    """
+    Compétences, formations, certifications, projets et langues : chaque élément doit être écrit dans le CV,
+    sinon Python le retire. Les périodes sont gardées seulement si elles sont écrites telles quelles.
+    """
+    ts = _simplifier(texte)
+    competences = _sans_doublons([c for c in _liste_textes(brute.get("competences")) if ecrit_dans_le_cv(c, ts, 1.0)], lambda c: c)
+    def objets(cle):
+        return [o for o in (brute.get(cle) or []) if isinstance(o, dict)]
+    formations = _sans_doublons([
+        {"intitule": _texte(f.get("intitule")), "etablissement": _texte(f.get("etablissement")) if ecrit_dans_le_cv(f.get("etablissement"), ts) else None,
+         "periode": _periode(f.get("periode"), texte) or ("en cours" if str(f.get("periode") or "").strip().lower() == "en cours" else None)}
+        for f in objets("formations") if ecrit_dans_le_cv(f.get("intitule"), ts)], lambda f: f["intitule"])
+    certifications = _sans_doublons([
+        {"intitule": _texte(c.get("intitule")), "organisme": _texte(c.get("organisme")) if ecrit_dans_le_cv(c.get("organisme"), ts) else None,
+         "periode": _periode(c.get("periode"), texte)}
+        for c in objets("certifications") if ecrit_dans_le_cv(c.get("intitule"), ts)], lambda c: c["intitule"])
+    projets = _sans_doublons([
+        {"titre": _texte(p.get("titre")), "description": _texte(p.get("description")),
+         "outils": [o for o in _liste_textes(p.get("outils")) if ecrit_dans_le_cv(o, ts, 1.0)]}
+        for p in objets("projets") if ecrit_dans_le_cv(p.get("titre"), ts)], lambda p: p["titre"])
+    langues = _sans_doublons([
+        {"langue": _texte(l.get("langue")), "niveau": _texte(l.get("niveau")) if ecrit_dans_le_cv(l.get("niveau"), ts) else None}
+        for l in objets("langues") if ecrit_dans_le_cv(l.get("langue"), ts, 1.0)], lambda l: l["langue"])
+    # Le surplus : rangé tel quel par rubrique (il sert surtout à la recherche, qui relit aussi le texte complet)
+    autres = []
+    for r in brute.get("autres_informations") or brute.get("rubriques") or []:
+        if isinstance(r, dict) and _texte(r.get("titre")) and _texte(r.get("contenu")):
+            contenu = re.sub(r"\.\s*,", ",", _dates_lisibles(_texte(r.get("contenu")))).rstrip(". ")   # « Athée., Musulman. » → « Athée, Musulman »
+            autres.append({"titre": _texte(r.get("titre")), "contenu": contenu})
+    return {"competences": competences, "formations": formations, "certifications": certifications,
+            "projets": projets, "langues": langues, "autres_informations": autres}
+
+
 def controler_fiche(brute: dict, texte: str) -> dict:
     """Remet la fiche de l'IA en forme et vérifie ce qui doit être exact."""
     aujourd_hui = date.today()
@@ -216,10 +301,6 @@ def controler_fiche(brute: dict, texte: str) -> dict:
                "debut": _texte(e.get("debut")), "fin": _texte(e.get("fin")), "periode": _periode(e.get("periode"), texte)}
         exp["duree"] = annees_experience([exp], texte, aujourd_hui)   # la durée de ce poste, calculée par Python
         experiences.append(exp)
-    rubriques = []
-    for r in brute.get("rubriques") or []:
-        if isinstance(r, dict) and _texte(r.get("titre")) and _texte(r.get("contenu")):
-            rubriques.append({"titre": _texte(r.get("titre")), "contenu": _dates_lisibles(_texte(r.get("contenu")))})
     date_naissance = date_naissance_du_cv(brute.get("date_naissance"), texte)
     return {
         "nom": _texte(brute.get("nom")),
@@ -234,7 +315,7 @@ def controler_fiche(brute: dict, texte: str) -> dict:
         "experiences": experiences,
         "annees_experience": annees_experience(experiences, texte, aujourd_hui),
         "liens": liens_du_cv(texte),
-        "rubriques": rubriques,
+        **controler_parties(brute, texte),
     }
 
 
@@ -279,7 +360,8 @@ def preparer_fiche(texte: str, demander_ia) -> dict:
             {"role": "user", "content": texte[:LONGUEUR_MAX_TEXTE]},
         ], max_tokens=8000, modele=MODELE_ANALYSE)
         fiche = controler_fiche(brute, texte)
-        if fiche["rubriques"]:            # une fiche sans aucune rubrique est incomplète : on redemande une fois
+        # une fiche sans compétences, sans formation et sans rien d'autre est incomplète : on redemande une fois
+        if fiche["competences"] or fiche["formations"] or fiche["autres_informations"]:
             return fiche
     return fiche
 
