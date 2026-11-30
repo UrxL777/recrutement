@@ -31,7 +31,8 @@ LONGUEUR_MAX_TEXTE = 15000    # au-delà, la fin du texte n'est pas envoyée à 
 TAILLE_PASSAGE = 500          # nombre de caractères visé pour chaque passage
 
 PROMPT_FICHE = """Tu lis le texte brut d'un CV, extrait d'un fichier PDF ou Word. La mise en page est perdue : les colonnes se suivent, et des éléments écrits à droite ou en petit (dates, outils) peuvent être regroupés ailleurs dans le texte, souvent au début.
-Les dates regroupées à part appartiennent, dans l'ordre où elles apparaissent, aux expériences puis aux formations, dans l'ordre où celles-ci apparaissent : rattache chaque date à son élément d'après cet ordre et le sens (une date « en cours » va à un élément en cours).
+Les dates regroupées à part appartiennent, dans l'ordre où elles apparaissent, aux expériences puis aux formations, dans l'ordre où celles-ci apparaissent : rattache chaque date à son élément d'après cet ordre et le sens (une date « en cours » va à un élément en cours ; une date marquée « en cours » ou « (en cours) » appartient à une formation ou à un poste en cours, jamais à un poste terminé).
+S'il y a moins de dates que d'éléments, certains éléments n'ont pas de date : laisse-les sans date (null) plutôt que de leur donner la date d'un autre élément. Compte les dates : chacune ne sert qu'une fois.
 Le titre d'une partie peut être séparé de son contenu : une liste de mots isolés, souvent à la fin du texte (qualités, atouts, loisirs…), appartient à la partie dont le titre est resté vide plus haut ; ne la laisse pas de côté.
 Chaque CV est écrit différemment : comprends chaque partie d'après son contenu, quel que soit son titre (« domaine », « métier », « atouts », « savoir-être »…).
 Écris tout en français.
