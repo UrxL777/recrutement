@@ -118,7 +118,14 @@ create table public.fiches_cv (
   experiences          jsonb not null default '[]',  -- [{poste, entreprise, debut, fin, periode, duree}]
   annees_experience    numeric(5, 2),                -- calculées par Python à partir des dates (2 décimales : les mois justes)
   liens                jsonb not null default '[]',  -- [{type, url}] : GitHub, portfolio, LinkedIn…
-  rubriques            jsonb not null default '[]',  -- tout le reste du CV, par rubrique : [{titre, contenu}]
+  -- Les informations importantes pour la recherche, chacune dans sa colonne (vérifiées par Python : écrites dans le CV)
+  competences          text[] not null default '{}', -- langages, outils, logiciels, savoir-faire, chacun une fois
+  formations           jsonb not null default '[]',  -- diplômes et formations : [{intitule, etablissement, periode}]
+  certifications       jsonb not null default '[]',  -- [{intitule, organisme, periode}]
+  projets              jsonb not null default '[]',  -- [{titre, description, outils}]
+  langues              jsonb not null default '[]',  -- [{langue, niveau}]
+  -- Le « surplus » : tout le reste du CV, par rubrique (qualités, loisirs, permis, habitudes…) : [{titre, contenu}]
+  autres_informations  jsonb not null default '[]',
   valide_par_candidat  boolean not null default false,  -- le candidat a relu et confirmé sa fiche
   analyse_le           timestamptz not null default now()
 );
@@ -315,18 +322,34 @@ grant execute on function public.passages_proches(vector, int) to service_role;
 -- ════════════════════════════════════════════════════════════════
 alter table public.fiches_cv alter column annees_experience type numeric(5, 2);
 
--- ─── Migration (25/11/2026) : la fiche par rubriques ───
--- Chaque CV est différent : l'IA range tout le reste du CV en rubriques (formations, projets, compétences…).
-alter table public.fiches_cv
-  add column if not exists age smallint check (age between 16 and 80),
-  add column if not exists rubriques jsonb not null default '[]',
-  drop column if exists formations,
-  drop column if exists competences,
-  drop column if exists langues,
-  drop column if exists certifications,
-  drop column if exists projets,
-  drop column if exists autres_infos;
+-- ─── Migration (25/11/2026), déjà appliquée, gardée pour l'historique : la fiche par rubriques ───
+-- (à ne pas relancer : elle retirait les colonnes que la migration du 30/11 remet)
+-- alter table public.fiches_cv
+--   add column if not exists age smallint check (age between 16 and 80),
+--   add column if not exists rubriques jsonb not null default '[]',
+--   drop column if exists formations, drop column if exists competences, drop column if exists langues,
+--   drop column if exists certifications, drop column if exists projets, drop column if exists autres_infos;
 
 -- ─── Migration (27/11/2026) : la fiche d'identité n'a plus de résumé ───
 alter table public.fiches_cv drop column if exists resume;
 
+
+-- ─── Migration (30/11/2026) : les informations importantes du CV, chacune dans sa colonne ───
+-- Compétences, formations, certifications, projets et langues ont leur colonne (recherche précise possible) ;
+-- tout le reste (qualités, loisirs, habitudes…) va dans autres_informations (l'ancienne colonne rubriques).
+-- Les CV déjà publiés gardent leurs informations dans autres_informations jusqu'à leur prochaine publication.
+-- (on peut la relancer sans risque : chaque étape vérifie d'abord ce qui existe)
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'fiches_cv' and column_name = 'rubriques') then
+    alter table public.fiches_cv rename column rubriques to autres_informations;
+  end if;
+end $$;
+alter table public.fiches_cv
+  add column if not exists autres_informations jsonb not null default '[]',
+  add column if not exists competences    text[] not null default '{}',
+  add column if not exists formations     jsonb not null default '[]',
+  add column if not exists certifications jsonb not null default '[]',
+  add column if not exists projets        jsonb not null default '[]',
+  add column if not exists langues        jsonb not null default '[]';
