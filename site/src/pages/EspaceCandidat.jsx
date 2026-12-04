@@ -1,19 +1,19 @@
-// L'espace candidat, sur une seule page. Rien n'est enregistré tant que le candidat n'a pas publié.
-//   1. la zone de dépôt reste toujours en haut : on peut déposer, ou redéposer, à tout moment
-//   2. le texte est extrait ici, dans le navigateur (extraction.js), puis l'IA l'analyse (/preparer-cv) :
-//      RIEN n'est enregistré, la fiche d'identité est seulement affichée sous la zone de dépôt
-//   3. si le candidat est d'accord, il clique sur « Publier mon CV » :
-//        le fichier va dans le stockage privé, la ligne du CV est créée, puis le serveur (/publier-cv)
-//        enregistre la fiche et les passages, supprime l'ancien CV et rend le nouveau visible des recruteurs
-//      s'il n'est pas d'accord, il redépose son CV (l'analyse recommence) ou il annule
-//   4. une fois publié : « Voir mon CV » et « Mettre à jour mon CV » (redéposer)
+// L'espace candidat, en trois onglets (comme la maquette validée) :
+//   1. Mon CV : déposer → l'IA lit le CV (/preparer-cv, rien n'est enregistré) → vérifier la fiche → « Publier mon CV »
+//      (/publier-cv). Une fois publié : un bloc compact (Voir mon CV, Voir ma fiche, Mettre à jour mon CV)
+//   2. Offres reçues : les offres des recruteurs (table contacts, statut en_attente) ; Accepter ou Refuser
+//      (fonction repondre_offre). Accepter ouvre la conversation.
+//   3. Mes candidatures : les offres acceptées, chacune avec sa conversation (composant Messagerie)
 // La fiche d'identité (FicheIdentite) est la même pour le candidat et pour le recruteur.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
+import Onglets, { ICONES } from '../composants/Onglets'
+import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 
-const bouton = 'rounded-lg bg-principal px-5 py-2.5 font-medium text-white hover:bg-principal-fonce'
-const boutonClair = 'rounded-lg border border-slate-300 px-5 py-2.5 hover:bg-slate-50'
+const bouton = 'rounded-xl bg-principal px-5 py-2.5 font-semibold text-white hover:bg-principal-fonce'
+const boutonClair = 'rounded-xl border border-slate-200 bg-white px-5 py-2.5 hover:bg-ciel-pale'
+const boutonRouge = 'rounded-xl border border-red-200 bg-white px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50'
 
 // Une durée en années → « 4 mois », « 1 an », « 3 ans et 2 mois »
 export function dureeLisible(annees) {
@@ -140,19 +140,32 @@ function Depot({ onFichier, dejaUnCv, occupe, champFichier }) {
   )
 }
 
-export default function EspaceCandidat({ profil }) {
+// Le suivi d'une candidature, vu par le candidat
+const STATUTS = {
+  accepte: ['Acceptée', 'bg-ciel text-marine-clair'],
+  entretien_planifie: ['Entretien planifié', 'bg-amber-50 text-amber-700'],
+  retenu: ['Retenu', 'bg-green-50 text-green-700'],
+  non_retenu: ['Non retenu', 'bg-red-50 text-red-700'],
+}
+const initiales = (texte) => (texte || '?').split(/\s+/).map((m) => m[0]).join('').slice(0, 2).toUpperCase()
+const entreprise = (o) => o.recruteur?.entreprise || `${o.recruteur?.prenom ?? ''} ${o.recruteur?.nom ?? ''}`.trim() || 'Un recruteur'
+const dateEntretien = (iso) => iso && new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+
+// ── 1. Mon CV ──
+function MonCv({ profil, offres, candidatures, allerA }) {
   const [chargement, setChargement] = useState(true)
   const [cv, setCv] = useState(null)                  // le CV publié (s'il existe)
   const [fichePubliee, setFichePubliee] = useState(null)
+  const [ficheOuverte, setFicheOuverte] = useState(false)
+  const [miseAJour, setMiseAJour] = useState(false)   // « Mettre à jour mon CV » : la zone de dépôt réapparaît
   const [apercu, setApercu] = useState(null)          // la fiche du CV déposé, pas encore publiée
-  const [fichier, setFichier] = useState(null)        // le fichier déposé, pas encore publié
-  const [texte, setTexte] = useState('')              // son texte extrait
+  const [fichier, setFichier] = useState(null)
+  const [texte, setTexte] = useState('')
   const [occupe, setOccupe] = useState('')            // '' | 'lecture' | 'publication'
   const [erreur, setErreur] = useState('')
   const [message, setMessage] = useState('')
   const champFichier = useRef(null)
 
-  // Au chargement : le CV publié du candidat et sa fiche, s'il en a un
   useEffect(() => {
     async function charger() {
       const { data: actif } = await supabase.from('cvs').select('*').eq('candidat_id', profil.id).eq('actif', true).maybeSingle()
@@ -186,7 +199,7 @@ export default function EspaceCandidat({ profil }) {
   async function publier() {
     setErreur(''); setMessage(''); setOccupe('publication')
     try {
-      const nomPropre = fichier.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
+      const nomPropre = fichier.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_')
       const chemin = `${profil.id}/${Date.now()}_${nomPropre}`
       const envoi = await supabase.storage.from('cvs').upload(chemin, fichier, { contentType: fichier.type || undefined })
       if (envoi.error) throw new Error(`L'envoi du fichier a échoué : ${envoi.error.message}`)
@@ -196,8 +209,8 @@ export default function EspaceCandidat({ profil }) {
       }).select().single()
       if (error) { await supabase.storage.from('cvs').remove([chemin]); throw new Error(`L'enregistrement du CV a échoué : ${error.message}`) }
       const { fiche } = await appelerServeur('/publier-cv', { cv_id: nouveau.id, fiche: apercu })
-      setCv({ ...nouveau, actif: true }); setFichePubliee(fiche)
-      setApercu(null); setFichier(null); setTexte('')
+      setCv({ ...nouveau, actif: true, cree_le: new Date().toISOString() }); setFichePubliee(fiche)
+      setApercu(null); setFichier(null); setTexte(''); setMiseAJour(false); setFicheOuverte(false)
       setMessage('Votre CV est publié : les recruteurs peuvent maintenant vous trouver.')
     } catch (e) {
       setErreur(e.message)
@@ -212,55 +225,199 @@ export default function EspaceCandidat({ profil }) {
     setTimeout(() => URL.revokeObjectURL(adresse), 60000)
   }
 
-  function annuler() {
-    setApercu(null); setFichier(null); setTexte(''); setErreur(''); setMessage('')
-  }
+  function annuler() { setApercu(null); setFichier(null); setTexte(''); setErreur(''); setMessage('') }
 
   if (chargement) return <p className="py-24 text-center text-slate-500">Chargement…</p>
+  const publie = cv && fichePubliee
+  const montrerDepot = !apercu && (!publie || miseAJour)
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold">Bonjour {profil.prenom}</h1>
+      <h1 className="mb-1 text-2xl font-bold">Bonjour {profil.prenom}</h1>
+      <p className="mb-6 text-slate-600">{publie ? 'Votre CV est en ligne : les recruteurs vous trouvent grâce à tout son contenu.' : "Déposez votre CV : il est lu et rangé en fiche. Rien n'est publié avant votre accord."}</p>
 
-      {/* 1. La zone de dépôt, toujours visible */}
-      <Depot onFichier={deposer} dejaUnCv={Boolean(cv || apercu)} occupe={Boolean(occupe)} champFichier={champFichier} />
+      {montrerDepot && <Depot onFichier={deposer} dejaUnCv={Boolean(publie)} occupe={Boolean(occupe)} champFichier={champFichier} />}
+      {montrerDepot && publie && !occupe && <button onClick={() => setMiseAJour(false)} className="mt-3 text-sm font-semibold text-principal hover:underline">Annuler la mise à jour</button>}
 
       {occupe && (
-        <p className="mt-6 rounded-lg bg-blue-50 px-4 py-3 text-principal-fonce">
-          {occupe === 'lecture' ? "Lecture de votre CV : l'IA l'analyse (quelques secondes)…" : 'Publication de votre CV…'}
+        <p className="mt-6 flex items-center gap-3 rounded-xl bg-ciel px-4 py-3 text-marine-clair">
+          <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-[3px] border-white border-t-principal" aria-hidden="true" />
+          {occupe === 'lecture' ? "Lecture de votre CV : l'IA range vos informations (quelques secondes)…" : 'Publication de votre CV…'}
         </p>
       )}
-      {erreur && <p className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
-      {message && <p className="mt-6 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700">{message}</p>}
+      {erreur && <p className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
+      {message && <p className="mt-6 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">{message}</p>}
 
-      {/* 2. Le CV déposé, pas encore publié */}
+      {/* Le CV déposé, pas encore publié : la fiche à vérifier */}
       {apercu && !occupe && (
-        <section className="mt-8">
-          <h2 className="mb-4 text-lg font-semibold">Voici la fiche d'identité de votre CV</h2>
+        <section className="mt-2">
+          <p className="mb-4 rounded-xl bg-ciel px-4 py-3 text-sm text-marine-clair">Rien n'est encore enregistré. Si c'est juste, publiez votre CV. Sinon, redéposez-le : il sera lu à nouveau.</p>
           <FicheIdentite fiche={apercu} profil={profil} />
-          <p className="mt-3 text-sm text-slate-500">Rien n'est encore enregistré : votre CV sera visible des recruteurs quand vous l'aurez publié.</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <button onClick={publier} className={bouton}>Publier mon CV</button>
-            <button onClick={voirFichierDepose} className={boutonClair}>Voir mon CV</button>
+            <button onClick={voirFichierDepose} className={boutonClair}>Voir le fichier déposé</button>
+            <button onClick={() => champFichier.current?.click()} className={boutonClair}>Redéposer</button>
             <button onClick={annuler} className={boutonClair}>Annuler</button>
           </div>
+          <input ref={champFichier} type="file" accept=".pdf,.docx" className="hidden" onChange={(e) => { if (e.target.files[0]) deposer(e.target.files[0]); e.target.value = '' }} />
         </section>
       )}
 
-      {/* 3. Le CV publié */}
-      {!apercu && cv && fichePubliee && !occupe && (
-        <section className="mt-8">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-semibold">Mon CV publié</h2>
-            <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-medium text-green-800">Publié</span>
+      {/* Le CV publié : un bloc compact */}
+      {publie && !apercu && !miseAJour && !occupe && (
+        <>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="grid grid-cols-[auto_1fr] items-center gap-3.5">
+              <span className="grid h-14 w-11 place-items-center rounded-lg bg-ciel text-xs font-bold text-principal">{(cv.type_fichier || 'pdf').toUpperCase()}</span>
+              <div className="min-w-0">
+                <b className="break-all">{cv.nom_fichier}</b> <span className="ml-1 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700">Publié</span>
+                <p className="text-sm text-slate-600">Publié le {new Date(cv.cree_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}{fichePubliee.titre ? ` · ${fichePubliee.titre}` : ''}</p>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button onClick={() => ouvrirCv(cv.chemin_stockage).catch((e) => setErreur(e.message))} className={boutonClair}>Voir mon CV</button>
+              <button onClick={() => setFicheOuverte(!ficheOuverte)} className={boutonClair}>{ficheOuverte ? 'Masquer ma fiche' : 'Voir ma fiche'}</button>
+              <button onClick={() => { setMiseAJour(true); setMessage('') }} className={bouton}>Mettre à jour mon CV</button>
+            </div>
+          </section>
+          {ficheOuverte && <div className="mt-4"><FicheIdentite fiche={fichePubliee} profil={profil} /></div>}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <button onClick={() => allerA('offres')} className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-blue-200">
+              <b className="block font-titre text-2xl text-marine">{offres}</b><span className="text-sm text-slate-600">offre{offres > 1 ? 's' : ''} reçue{offres > 1 ? 's' : ''} à traiter →</span>
+            </button>
+            <button onClick={() => allerA('candidatures')} className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-blue-200">
+              <b className="block font-titre text-2xl text-marine">{candidatures}</b><span className="text-sm text-slate-600">candidature{candidatures > 1 ? 's' : ''} en cours →</span>
+            </button>
           </div>
-          <p className="mb-4 text-sm text-slate-500">Les recruteurs vous trouvent grâce à tout le contenu de votre CV.</p>
-          <FicheIdentite fiche={fichePubliee} profil={profil} />
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button onClick={() => ouvrirCv(cv.chemin_stockage).catch((e) => setErreur(e.message))} className={bouton}>Voir mon CV</button>
-            <button onClick={() => champFichier.current?.click()} className={boutonClair}>Mettre à jour mon CV</button>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ── 2. Offres reçues ──
+function OffresRecues({ offres, refusees, onRepondu }) {
+  const [aRefuser, setARefuser] = useState(null)
+  const [erreur, setErreur] = useState('')
+  const [occupe, setOccupe] = useState(null)
+
+  async function repondre(offre, reponse) {
+    setErreur(''); setOccupe(offre.id)
+    const { error } = await supabase.rpc('repondre_offre', { contact_id: offre.id, reponse })
+    setOccupe(null); setARefuser(null)
+    if (error) return setErreur(`La réponse n'a pas pu être envoyée : ${error.message}`)
+    onRepondu(offre.id, reponse)
+  }
+
+  return (
+    <div>
+      <h1 className="mb-1 text-2xl font-bold">Offres reçues</h1>
+      <p className="mb-6 text-slate-600">Des recruteurs ont trouvé votre CV et vous proposent un poste. Acceptez pour discuter avec eux.</p>
+      {erreur && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
+      {offres.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Aucune nouvelle offre pour le moment. Votre CV reste visible des recruteurs.</p>}
+      {offres.map((o) => (
+        <article key={o.id} className={`mb-3 rounded-2xl border bg-white p-5 ${o.lu ? 'border-slate-200' : 'border-blue-200 ring-3 ring-ciel'}`}>
+          <div className="flex flex-wrap justify-between gap-2">
+            <div><h3 className="text-base font-bold">{o.poste}</h3><p className="text-sm text-slate-600">{entreprise(o)} · {o.recruteur?.prenom} {o.recruteur?.nom} · {dateCourte(o.cree_le)}</p></div>
+            {!o.lu && <span className="self-start rounded-full bg-principal px-2.5 py-0.5 text-xs font-semibold text-white">Nouveau</span>}
           </div>
-        </section>
+          <p className="my-3 whitespace-pre-line rounded-xl bg-fond px-4 py-3">{o.message}</p>
+          {o.date_entretien && <p className="text-sm font-semibold text-amber-700">Entretien proposé : {dateEntretien(o.date_entretien)}</p>}
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button disabled={occupe === o.id} onClick={() => repondre(o, 'accepte')} className={bouton}>Accepter et discuter</button>
+            <button disabled={occupe === o.id} onClick={() => setARefuser(o)} className={boutonRouge}>Refuser</button>
+          </div>
+        </article>
+      ))}
+      {refusees.length > 0 && (
+        <details className="mt-6">
+          <summary className="cursor-pointer font-semibold text-slate-600">Offres refusées ({refusees.length})</summary>
+          {refusees.map((o) => (
+            <div key={o.id} className="mt-2 flex flex-wrap justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+              <div><b>{o.poste}</b><p className="text-sm text-slate-600">{entreprise(o)}</p></div>
+              <span className="self-start rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">Refusée</span>
+            </div>
+          ))}
+        </details>
+      )}
+      {/* La confirmation du refus */}
+      {aRefuser && (
+        <div className="fixed inset-0 z-40 grid place-items-center bg-marine/50 p-4" onClick={(e) => e.target === e.currentTarget && setARefuser(null)}>
+          <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h2 className="text-lg font-bold">Refuser l'offre « {aRefuser.poste} » ?</h2>
+            <p className="mt-1 text-slate-600">{entreprise(aRefuser)} sera prévenu. Vous ne pourrez plus accepter cette offre ensuite.</p>
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button onClick={() => setARefuser(null)} className={boutonClair}>Annuler</button>
+              <button onClick={() => repondre(aRefuser, 'refuse')} className={boutonRouge}>Refuser l'offre</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── L'espace candidat : les trois onglets ──
+export default function EspaceCandidat({ profil }) {
+  const [onglet, setOnglet] = useState('cv')
+  const [contacts, setContacts] = useState([])
+  const [nonLus, setNonLus] = useState({})     // contact_id → nombre de messages reçus non lus
+  const [ouverte, setOuverte] = useState(null)
+
+  // Les offres reçues et les candidatures, avec le recruteur ; puis les messages non lus
+  const charger = useCallback(async () => {
+    const { data } = await supabase.from('contacts')
+      .select('*, recruteur:profils!contacts_recruteur_id_fkey(nom, prenom, entreprise)')
+      .eq('candidat_id', profil.id).order('mis_a_jour_le', { ascending: false })
+    setContacts(data || [])
+    const { data: recus } = await supabase.from('messages').select('contact_id').eq('lu', false).neq('auteur_id', profil.id)
+    const compte = {}
+    ;(recus || []).forEach((m) => { compte[m.contact_id] = (compte[m.contact_id] || 0) + 1 })
+    setNonLus(compte)
+  }, [profil.id])
+
+  useEffect(() => {
+    charger()
+    const minuteur = setInterval(charger, 20000)   // de nouvelles offres ou de nouveaux messages arrivent toutes seules
+    return () => clearInterval(minuteur)
+  }, [charger])
+
+  const offres = contacts.filter((c) => c.statut === 'en_attente')
+  const refusees = contacts.filter((c) => c.statut === 'refuse')
+  const candidatures = contacts.filter((c) => STATUTS[c.statut])
+  const nbMessages = Object.values(nonLus).reduce((a, b) => a + b, 0)
+
+  function apresReponse(id, reponse) {
+    setContacts((liste) => liste.map((c) => (c.id === id ? { ...c, statut: reponse, lu: true } : c)))
+    if (reponse === 'accepte') { setOuverte(id); setOnglet('candidatures') }
+  }
+  function allerA(o) { setOnglet(o); setOuverte(null); window.scrollTo({ top: 0 }) }
+
+  const conversations = candidatures.map((c, i) => ({
+    id: c.id, titre: c.poste, sousTitre: `${entreprise(c)} · ${c.recruteur?.prenom ?? ''} ${c.recruteur?.nom ?? ''}`,
+    avatar: <Avatar texte={initiales(entreprise(c))} couleur={['#2453d6', '#0f766e', '#7c3aed', '#be185d', '#a85a07'][i % 5]} />,
+    statut: STATUTS[c.statut], nonLu: nonLus[c.id] || 0, quand: dateCourte(c.mis_a_jour_le), contact: c,
+  }))
+
+  return (
+    <div className="pb-20 sm:pb-0">
+      <Onglets actif={onglet} onChanger={allerA} onglets={[
+        { id: 'cv', texte: 'Mon CV', icone: ICONES.cv },
+        { id: 'offres', texte: 'Offres reçues', icone: ICONES.offres, nb: offres.filter((o) => !o.lu).length },
+        { id: 'candidatures', texte: 'Mes candidatures', icone: ICONES.candidatures, nb: nbMessages },
+      ]} />
+      {onglet === 'cv' && <MonCv profil={profil} offres={offres.length} candidatures={candidatures.filter((c) => c.statut !== 'non_retenu').length} allerA={allerA} />}
+      {onglet === 'offres' && <OffresRecues offres={offres} refusees={refusees} onRepondu={apresReponse} />}
+      {onglet === 'candidatures' && (
+        <div>
+          <h1 className="mb-1 text-2xl font-bold">Mes candidatures</h1>
+          <p className="mb-6 text-slate-600">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</p>
+          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={setOuverte} onFermer={() => setOuverte(null)}
+            vide="Aucune candidature pour le moment. Acceptez une offre reçue pour discuter avec le recruteur."
+            onMessagesLus={charger}
+            offre={(c) => ({ titre: `Offre reçue · ${c.contact.poste}`, texte: c.contact.message, entretien: dateEntretien(c.contact.date_entretien), quand: dateCourte(c.contact.cree_le) })}
+            peutEcrire={(c) => c.contact.statut !== 'non_retenu'} />
+        </div>
       )}
     </div>
   )
