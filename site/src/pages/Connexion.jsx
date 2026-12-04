@@ -104,7 +104,8 @@ function CarteRole({ choisi, onChoisir, titre, texte, icone, teinte }) {
 }
 
 export default function Connexion() {
-  const [etape, setEtape] = useState('connexion')   // 'connexion' | 'role' | 'infos'
+  const [etape, setEtape] = useState('connexion')   // 'connexion' | 'role' | 'infos' | 'oubli' | 'code'
+  const [code, setCode] = useState('')
   const [form, setForm] = useState({ role: 'candidat', prenom: '', nom: '', lieu_residence: '', entreprise: '', site_web: '', email: '', mdp: '' })
   const [lieux, setLieux] = useState([])
   const [erreur, setErreur] = useState('')
@@ -128,12 +129,30 @@ export default function Connexion() {
     setChargement(false)
   }
 
-  async function motDePasseOublie() {
-    setErreur(''); setInfo('')
-    if (!form.email.trim()) { setErreur('Écrivez d\'abord votre adresse e-mail, puis cliquez sur « Mot de passe oublié ? ».'); return }
+  // Mot de passe oublié, étape 1 : l'adresse e-mail → Supabase envoie un e-mail avec un code (et un lien)
+  async function envoyerCode(e) {
+    e?.preventDefault()
+    setErreur(''); setInfo(''); setChargement(true)
     const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), { redirectTo: window.location.origin })
-    if (error) setErreur(traduire(error.message))
-    else setInfo('Si un compte existe avec cette adresse, un e-mail vient de partir pour choisir un nouveau mot de passe.')
+    setChargement(false)
+    if (error) return setErreur(traduire(error.message))
+    setCode(''); setEtape('code')
+    setInfo(`Si un compte existe avec l'adresse ${form.email.trim()}, un e-mail vient de partir avec un code. Pensez à regarder dans les indésirables.`)
+  }
+
+  // Étape 2 : le code reçu → Supabase vérifie, puis la page « nouveau mot de passe » s'ouvre
+  async function verifierCode(e) {
+    e.preventDefault()
+    setErreur(''); setChargement(true)
+    try { sessionStorage.setItem('recuperation_mdp', 'oui') } catch { /* rien */ }   // pour ouvrir la page du nouveau mot de passe
+    const { error } = await supabase.auth.verifyOtp({ email: form.email.trim(), token: code.trim(), type: 'recovery' })
+    setChargement(false)
+    if (error) {
+      try { sessionStorage.removeItem('recuperation_mdp') } catch { /* rien */ }
+      setErreur(/expired|invalid/i.test(error.message) ? 'Code incorrect ou expiré. Vérifiez-le, ou demandez un nouveau code.' : traduire(error.message))
+      return
+    }
+    window.dispatchEvent(new Event('recuperation-mot-de-passe'))
   }
 
   async function creerCompte(e) {
@@ -177,11 +196,43 @@ export default function Connexion() {
                   <Champ icone={<IconeMail />} required type="email" autoComplete="email" placeholder="vous@exemple.com" value={form.email} onChange={changer('email')} /></label>
                 <label className="grid gap-1.5 text-sm font-semibold">Mot de passe
                   <Champ icone={<IconeCadenas />} required type="password" autoComplete="current-password" placeholder="Votre mot de passe" value={form.mdp} onChange={changer('mdp')} /></label>
-                <div className="-mt-1 text-right text-sm"><button type="button" onClick={motDePasseOublie} className={lien}>Mot de passe oublié ?</button></div>
+                <div className="-mt-1 text-right text-sm"><button type="button" onClick={() => aller('oubli')} className={lien}>Mot de passe oublié ?</button></div>
                 <button disabled={chargement} className={boutonPlein}>{chargement ? 'Connexion…' : <>Se connecter <IconeFleche /></>}</button>
               </form>
               <p className="mt-6 text-center text-slate-600">Pas encore de compte ? <button type="button" onClick={() => aller('role')} className={lien}>Créer un compte</button></p>
               <p className="mt-3 text-center text-sm"><button type="button" onClick={ouvrirInstallation} className="inline-flex items-center gap-1.5 font-semibold text-slate-500 hover:text-principal"><IconeTelecharger /> Installer l'application</button></p>
+            </>
+          )}
+
+          {etape === 'oubli' && (
+            <>
+              <button type="button" onClick={() => aller('connexion')} className="mb-4 text-slate-600 hover:text-marine">← Retour à la connexion</button>
+              <span className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-amber-100 text-amber-600"><IconeCadenas taille={22} /></span>
+              <h2 className="text-[26px] font-bold">Mot de passe oublié ?</h2>
+              <p className="mb-6 text-slate-600">Écrivez l'adresse e-mail de votre compte : vous allez recevoir un code pour choisir un nouveau mot de passe.</p>
+              {messages}
+              <form onSubmit={envoyerCode} className="grid gap-4">
+                <label className="grid gap-1.5 text-sm font-semibold">Adresse e-mail
+                  <Champ icone={<IconeMail />} required type="email" autoComplete="email" autoFocus placeholder="vous@exemple.com" value={form.email} onChange={changer('email')} /></label>
+                <button disabled={chargement} className={boutonPlein}>{chargement ? 'Envoi…' : <><IconeMail />Recevoir le code</>}</button>
+              </form>
+            </>
+          )}
+
+          {etape === 'code' && (
+            <>
+              <button type="button" onClick={() => aller('oubli')} className="mb-4 text-slate-600 hover:text-marine">← Changer d'adresse e-mail</button>
+              <span className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-100 text-emerald-600"><IconeMail taille={22} /></span>
+              <h2 className="text-[26px] font-bold">Vérifiez vos e-mails</h2>
+              <p className="mb-6 text-slate-600">Tapez le code reçu par e-mail. Vous pouvez aussi simplement cliquer sur le lien de l'e-mail.</p>
+              {messages}
+              <form onSubmit={verifierCode} className="grid gap-4">
+                <label className="grid gap-1.5 text-sm font-semibold">Code reçu par e-mail
+                  <input required inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={10} placeholder="123456" value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className={`${champ} text-center font-titre text-2xl tracking-[0.4em]`} /></label>
+                <button disabled={chargement || code.length < 6} className={boutonPlein}>{chargement ? 'Vérification…' : <><IconeValider />Valider le code</>}</button>
+              </form>
+              <p className="mt-6 text-center text-slate-600">Rien reçu ? <button type="button" onClick={envoyerCode} className={lien}>Renvoyer un code</button></p>
             </>
           )}
 

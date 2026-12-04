@@ -57,7 +57,8 @@ function Pages() {
   const [profil, setProfil] = useState(null)
   const [erreurProfil, setErreurProfil] = useState('')
   const [essai, setEssai] = useState(0)
-  const [recuperation, setRecuperation] = useState(false)   // arrivé par le lien « mot de passe oublié »
+  // Mot de passe oublié : arrivé par le lien de l'e-mail, ou après avoir tapé le code → choisir un nouveau mot de passe
+  const [recuperation, setRecuperation] = useState(() => { try { return sessionStorage.getItem('recuperation_mdp') === 'oui' } catch { return false } })
 
   // 1. Qui est connecté ? (et être prévenu à chaque connexion ou déconnexion)
   useEffect(() => {
@@ -67,7 +68,9 @@ function Pages() {
       // Arrivé par le lien « mot de passe oublié » : il choisit d'abord un nouveau mot de passe
       if (evenement === 'PASSWORD_RECOVERY') setRecuperation(true)
     })
-    return () => data.subscription.unsubscribe()
+    const parCode = () => setRecuperation(true)
+    window.addEventListener('recuperation-mot-de-passe', parCode)
+    return () => { data.subscription.unsubscribe(); window.removeEventListener('recuperation-mot-de-passe', parCode) }
   }, [])
 
   // 2. Son profil : le rôle décide de la page affichée
@@ -92,7 +95,7 @@ function Pages() {
       </Routes>
     )
   }
-  if (recuperation) return <NouveauMotDePasse onTermine={() => setRecuperation(false)} />
+  if (recuperation) return <NouveauMotDePasse onTermine={() => { try { sessionStorage.removeItem('recuperation_mdp') } catch { /* rien */ } setRecuperation(false) }} />
   if (erreurProfil) return <ErreurProfil texte={erreurProfil} onReessayer={() => setEssai(essai + 1)} />
   if (!profil) return <Chargement />
 
