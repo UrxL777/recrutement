@@ -353,3 +353,80 @@ alter table public.fiches_cv
   add column if not exists certifications jsonb not null default '[]',
   add column if not exists projets        jsonb not null default '[]',
   add column if not exists langues        jsonb not null default '[]';
+
+
+-- ════════════════════════════════════════════════════════════════
+--  Migration (04/12/2026) : les offres, les réponses du candidat et la messagerie
+--  (on peut la relancer sans risque)
+-- ════════════════════════════════════════════════════════════════
+
+-- ─── 1. Les statuts d'une offre (table contacts) ───
+--   en_attente          l'offre est envoyée, le candidat n'a pas encore répondu
+--   accepte / refuse    la réponse du candidat
+--   entretien_planifie, retenu, non_retenu   le suivi, décidé par le recruteur
+alter table public.contacts drop constraint if exists contacts_statut_check;
+alter table public.contacts add constraint contacts_statut_check
+  check (statut in ('en_attente', 'accepte', 'refuse', 'entretien_planifie', 'retenu', 'non_retenu'));
+
+-- Le candidat répond à une offre (accepter ou refuser) : seulement à une offre qui le concerne et qui attend sa réponse.
+-- Une fonction plutôt qu'un droit de modifier la ligne : le candidat ne peut toucher à rien d'autre.
+create or replace function public.repondre_offre(contact_id bigint, reponse text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if reponse not in ('accepte', 'refuse') then
+    raise exception 'Réponse inconnue : %', reponse;
+  end if;
+  update public.contacts set statut = reponse, lu = true
+  where id = contact_id and candidat_id = auth.uid() and statut = 'en_attente';
+  if not found then
+    raise exception 'Cette offre n''attend plus de réponse.';
+  end if;
+end;
+$$;
+revoke execute on function public.repondre_offre(bigint, text) from public, anon;
+grant execute on function public.repondre_offre(bigint, text) to authenticated;
+
+-- ─── 2. La messagerie : les messages échangés au sujet d'une offre ───
+create table if not exists public.messages (
+  id          bigint generated always as identity primary key,
+  contact_id  bigint not null references public.contacts (id) on delete cascade,
+  auteur_id   uuid not null references public.profils (id) on delete cascade,
+  texte       text not null check (length(trim(texte)) between 1 and 4000),
+  lu          boolean not null default false,   -- l'autre personne l'a-t-elle lu ?
+  cree_le     timestamptz not null default now()
+);
+create index if not exists messages_du_contact on public.messages (contact_id, cree_le);
+alter table public.messages enable row level security;
+
+-- La personne connectée fait-elle partie de cette offre (le recruteur ou le candidat) ?
+create or replace function public.participe_au_contact(contact_id bigint)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select exists (select 1 from public.contacts c where c.id = contact_id and auth.uid() in (c.recruteur_id, c.candidat_id)) $$;
+
+drop policy if exists "Lire les messages de ses offres" on public.messages;
+create policy "Lire les messages de ses offres" on public.messages
+  for select using (public.participe_au_contact(contact_id));
+
+-- Écrire : seulement en son nom, et pas tant que le candidat n'a pas accepté (ni après un refus)
+drop policy if exists "Écrire dans ses conversations" on public.messages;
+create policy "Écrire dans ses conversations" on public.messages
+  for insert with check (
+    auteur_id = auth.uid() and public.participe_au_contact(contact_id)
+    and exists (select 1 from public.contacts c where c.id = contact_id and c.statut not in ('en_attente', 'refuse'))
+  );
+
+-- Marquer comme lus les messages reçus dans une conversation
+create or replace function public.marquer_messages_lus(contact_id bigint)
+returns void
+language sql security definer set search_path = public
+as $$ update public.messages m set lu = true
+      where m.contact_id = marquer_messages_lus.contact_id and m.auteur_id <> auth.uid() and not m.lu
+        and public.participe_au_contact(m.contact_id) $$;
+revoke execute on function public.marquer_messages_lus(bigint) from public, anon;
+grant execute on function public.marquer_messages_lus(bigint) to authenticated;
+
+-- ─── 3. Le recruteur voit les CV de ses candidats contactés (même s'il les a remplacés depuis) ───
+-- (la règle « Le recruteur lit les CV actifs » suffit pour l'instant : un candidat n'a qu'un CV actif)
