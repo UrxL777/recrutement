@@ -12,6 +12,7 @@ import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES } from '../composants/Onglets'
 import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
+import { effacerBrouillon, garderBrouillon, lireBrouillon } from '../composants/brouillon'
 
 const bouton = 'inline-flex items-center gap-2 rounded-xl bg-principal px-5 py-2.5 font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-60'
 const boutonClair = 'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 font-medium hover:border-blue-200 hover:bg-ciel-pale'
@@ -169,6 +170,10 @@ function MonCv({ profil, offres, candidatures, allerA }) {
   const [message, setMessage] = useState('')
   const champFichier = useRef(null)
 
+  // Le CV déposé mais pas encore publié est gardé dans le navigateur (composants/brouillon.js) :
+  // on le retrouve en revenant, même si la page a été rechargée ou l'application fermée entre-temps
+  const cleBrouillon = `cv_depose_${profil.id}`
+
   useEffect(() => {
     async function charger() {
       const { data: actif } = await supabase.from('cvs').select('*').eq('candidat_id', profil.id).eq('actif', true).maybeSingle()
@@ -176,10 +181,14 @@ function MonCv({ profil, offres, candidatures, allerA }) {
         const { data } = await supabase.from('fiches_cv').select('*').eq('cv_id', actif.id).maybeSingle()
         if (data) { setCv(actif); setFichePubliee(data) }
       }
+      const enCours = await lireBrouillon(cleBrouillon)
+      if (enCours?.fichier && enCours?.apercu) {
+        setFichier(enCours.fichier); setTexte(enCours.texte || ''); setApercu(enCours.apercu); setMiseAJour(Boolean(enCours.miseAJour))
+      }
       setChargement(false)
     }
     charger()
-  }, [profil.id])
+  }, [profil.id, cleBrouillon])
 
   // Déposer : extraire le texte, puis l'IA analyse le CV (rien n'est enregistré)
   async function deposer(nouveau) {
@@ -192,6 +201,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       if (extrait.length < 50) throw new Error("Nous n'avons pas pu lire de texte dans ce fichier. S'il s'agit d'un scan (une image), déposez un PDF texte ou un Word.")
       const { fiche } = await appelerServeur('/preparer-cv', { texte: extrait })
       setFichier(nouveau); setTexte(extrait); setApercu(fiche)
+      garderBrouillon(cleBrouillon, { fichier: nouveau, texte: extrait, apercu: fiche, miseAJour })
     } catch (e) {
       setErreur(e.message)
     }
@@ -214,6 +224,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       const { fiche } = await appelerServeur('/publier-cv', { cv_id: nouveau.id, fiche: apercu })
       setCv({ ...nouveau, actif: true, cree_le: new Date().toISOString() }); setFichePubliee(fiche)
       setApercu(null); setFichier(null); setTexte(''); setMiseAJour(false); setFicheOuverte(false)
+      effacerBrouillon(cleBrouillon)
       setMessage('Votre CV est publié : les recruteurs peuvent maintenant vous trouver.')
     } catch (e) {
       setErreur(e.message)
@@ -228,7 +239,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
     setTimeout(() => URL.revokeObjectURL(adresse), 60000)
   }
 
-  function annuler() { setApercu(null); setFichier(null); setTexte(''); setErreur(''); setMessage('') }
+  function annuler() { setApercu(null); setFichier(null); setTexte(''); setErreur(''); setMessage(''); effacerBrouillon(cleBrouillon) }
 
   if (chargement) return <p className="py-24 text-center text-slate-500">Chargement…</p>
   const publie = cv && fichePubliee
@@ -411,18 +422,18 @@ export default function EspaceCandidat({ profil }) {
         { id: 'offres', texte: 'Offres reçues', icone: ICONES.offres, teinte: 'ambre', nb: offres.filter((o) => !o.lu).length },
         { id: 'candidatures', texte: 'Mes candidatures', icone: ICONES.candidatures, teinte: 'vert', nb: nbMessages },
       ]} />
-      {onglet === 'cv' && <MonCv profil={profil} offres={offres.length} candidatures={candidatures.filter((c) => c.statut !== 'non_retenu').length} allerA={allerA} />}
-      {onglet === 'offres' && <OffresRecues offres={offres} refusees={refusees} onRepondu={apresReponse} />}
-      {onglet === 'candidatures' && (
-        <div>
-          <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-emerald-100 text-emerald-600" titre="Mes candidatures">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</TitrePage>
-          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
-            vide="Aucune candidature pour le moment. Acceptez une offre reçue pour discuter avec le recruteur."
-            onMessagesLus={charger}
-            offre={(c) => ({ titre: `Offre reçue · ${c.contact.poste}`, texte: c.contact.message, entretien: dateEntretien(c.contact.date_entretien), quand: dateCourte(c.contact.cree_le) })}
-            peutEcrire={(c) => c.contact.statut !== 'non_retenu'} />
-        </div>
-      )}
+      {/* Les trois onglets restent en place (seul l'onglet choisi est visible) : en passant de l'un à l'autre,
+          rien n'est rechargé ni perdu (CV déposé, fiche à vérifier, message en cours d'écriture…) */}
+      <div hidden={onglet !== 'cv'}><MonCv profil={profil} offres={offres.length} candidatures={candidatures.filter((c) => c.statut !== 'non_retenu').length} allerA={allerA} /></div>
+      <div hidden={onglet !== 'offres'}><OffresRecues offres={offres} refusees={refusees} onRepondu={apresReponse} /></div>
+      <div hidden={onglet !== 'candidatures'}>
+        <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-emerald-100 text-emerald-600" titre="Mes candidatures">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</TitrePage>
+        <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
+          vide="Aucune candidature pour le moment. Acceptez une offre reçue pour discuter avec le recruteur."
+          onMessagesLus={charger}
+          offre={(c) => ({ titre: `Offre reçue · ${c.contact.poste}`, texte: c.contact.message, entretien: dateEntretien(c.contact.date_entretien), quand: dateCourte(c.contact.cree_le) })}
+          peutEcrire={(c) => c.contact.statut !== 'non_retenu'} />
+      </div>
     </div>
   )
 }

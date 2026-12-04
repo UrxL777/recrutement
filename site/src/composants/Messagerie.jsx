@@ -6,8 +6,10 @@
 //   - les messages de la conversation ouverte sont lus dans la table messages, puis relus toutes les 8 secondes
 //   - à l'ouverture, les messages reçus sont marqués comme lus (fonction marquer_messages_lus)
 //   - le premier « message » affiché est l'offre elle-même (poste, message du recruteur, date d'entretien)
+//   - le message en cours d'écriture est gardé par conversation (composants/brouillon.js) : on le retrouve en revenant
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
+import { garderMessageEnCours, lireMessageEnCours } from './brouillon'
 
 const RELECTURE_MS = 8000
 
@@ -54,7 +56,7 @@ export default function Messagerie({ moi, conversations, ouverte, onOuvrir, onFe
 
   // Ouvrir une conversation : lire ses messages, puis les relire régulièrement
   useEffect(() => {
-    setMessages([]); setErreur(''); setTexte('')
+    setMessages([]); setErreur(''); setTexte(ouverte ? lireMessageEnCours(ouverte) : '')
     if (!ouverte) return
     charger()
     const minuteur = setInterval(charger, RELECTURE_MS)
@@ -68,9 +70,9 @@ export default function Messagerie({ moi, conversations, ouverte, onOuvrir, onFe
     e.preventDefault()
     const t = texte.trim()
     if (!t) return
-    setTexte('')
+    setTexte(''); garderMessageEnCours(ouverte, '')
     const { error } = await supabase.from('messages').insert({ contact_id: ouverte, auteur_id: moi, texte: t })
-    if (error) { setErreur(`Le message n'a pas pu être envoyé : ${error.message}`); setTexte(t); return }
+    if (error) { setErreur(`Le message n'a pas pu être envoyé : ${error.message}`); setTexte(t); garderMessageEnCours(ouverte, t); return }
     charger()
   }
 
@@ -131,7 +133,7 @@ export default function Messagerie({ moi, conversations, ouverte, onOuvrir, onFe
             {erreur && <p className="self-center rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
           </div>
           <form onSubmit={envoyer} className="flex gap-2 border-t border-slate-200 p-3">
-            <input value={texte} onChange={(e) => setTexte(e.target.value)} disabled={!ecrire} maxLength={4000}
+            <input value={texte} onChange={(e) => { setTexte(e.target.value); garderMessageEnCours(ouverte, e.target.value) }} disabled={!ecrire} maxLength={4000}
               placeholder={ecrire ? 'Écrire un message…' : 'Conversation close'} aria-label="Message"
               className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 focus:border-principal focus:outline-none disabled:bg-slate-50" />
             <button disabled={!ecrire || !texte.trim()} className="rounded-xl bg-principal px-4 font-semibold text-white hover:bg-principal-fonce disabled:opacity-50">Envoyer</button>

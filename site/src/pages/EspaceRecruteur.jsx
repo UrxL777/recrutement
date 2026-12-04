@@ -286,58 +286,56 @@ export default function EspaceRecruteur({ profil }) {
       ]} />
       {erreur && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
 
-      {onglet === 'rechercher' && <Recherche prenom={profil.prenom} contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} />}
+      {/* Les trois onglets restent en place (seul l'onglet choisi est visible) : en passant de l'un à l'autre,
+          rien n'est rechargé ni perdu (recherche en cours, message en cours d'écriture…) */}
+      <div hidden={onglet !== 'rechercher'}><Recherche prenom={profil.prenom} contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} /></div>
 
-      {onglet === 'recrutements' && (
-        <div>
-          <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-violet-100 text-violet-600" titre="Mes recrutements">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</TitrePage>
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {FILTRES.map(([k, t]) => (
-              <button key={k} type="button" onClick={() => { setFiltre(k); if (ouverte) fermer() }}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold ${filtre === k ? 'border-marine bg-marine text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{t}</button>
-            ))}
-          </div>
-          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
-            vide={contacts.length ? 'Aucun recrutement dans ce filtre.' : 'Aucun candidat contacté pour le moment. Lancez une recherche, puis cliquez sur « Contacter ».'}
-            onMessagesLus={charger}
-            offre={(c) => ({ titre: `Offre envoyée · ${c.contact.poste}`, texte: c.contact.message, entretien: c.contact.date_entretien && new Date(c.contact.date_entretien).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), quand: dateCourte(c.contact.cree_le) })}
-            peutEcrire={(c) => !['en_attente', 'refuse'].includes(c.contact.statut)}
-            actionLigne={(c) => <BoutonCv chemin={cvs[c.contact.candidat_id]?.chemin} onErreur={setErreur} />}
-            entete={(c) => (
-              <>
-                <BoutonCv chemin={cvs[c.contact.candidat_id]?.chemin} onErreur={setErreur} texte="Voir le CV" />
-                {SUIVI.includes(c.contact.statut)
-                  ? <select value={c.contact.statut} onChange={(e) => changerStatut(c.contact, e.target.value)} aria-label="Suivi du recrutement"
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm">{SUIVI.map((s) => <option key={s} value={s}>{STATUTS[s][0]}</option>)}</select>
-                  : <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUTS[c.contact.statut][1]}`}>{STATUTS[c.contact.statut][0]}</span>}
-              </>
-            )} />
+      <div hidden={onglet !== 'recrutements'}>
+        <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-violet-100 text-violet-600" titre="Mes recrutements">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</TitrePage>
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {FILTRES.map(([k, t]) => (
+            <button key={k} type="button" onClick={() => { setFiltre(k); if (ouverte) fermer() }}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${filtre === k ? 'border-marine bg-marine text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{t}</button>
+          ))}
         </div>
-      )}
+        <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
+          vide={contacts.length ? 'Aucun recrutement dans ce filtre.' : 'Aucun candidat contacté pour le moment. Lancez une recherche, puis cliquez sur « Contacter ».'}
+          onMessagesLus={charger}
+          offre={(c) => ({ titre: `Offre envoyée · ${c.contact.poste}`, texte: c.contact.message, entretien: c.contact.date_entretien && new Date(c.contact.date_entretien).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), quand: dateCourte(c.contact.cree_le) })}
+          peutEcrire={(c) => !['en_attente', 'refuse'].includes(c.contact.statut)}
+          actionLigne={(c) => <BoutonCv chemin={cvs[c.contact.candidat_id]?.chemin} onErreur={setErreur} />}
+          entete={(c) => (
+            <>
+              <BoutonCv chemin={cvs[c.contact.candidat_id]?.chemin} onErreur={setErreur} texte="Voir le CV" />
+              {SUIVI.includes(c.contact.statut)
+                ? <select value={c.contact.statut} onChange={(e) => changerStatut(c.contact, e.target.value)} aria-label="Suivi du recrutement"
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm">{SUIVI.map((s) => <option key={s} value={s}>{STATUTS[s][0]}</option>)}</select>
+                : <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUTS[c.contact.statut][1]}`}>{STATUTS[c.contact.statut][0]}</span>}
+            </>
+          )} />
+      </div>
 
-      {onglet === 'vivier' && (
-        <div>
-          <TitrePage icone={ICONES_MENU.vivier} couleur="bg-teal-100 text-teal-600" titre="Vivier de candidats">Tous les candidats que vous avez contactés et leur CV, au même endroit.</TitrePage>
-          {contacts.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Votre vivier est vide : les candidats que vous contactez apparaîtront ici.</p>}
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {contacts.map((c) => (
-              <article key={c.id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-                <div className="flex items-center gap-2.5">
-                  <Avatar texte={`${c.candidat?.prenom?.[0] ?? ''}${c.candidat?.nom?.[0] ?? ''}`.toUpperCase()} couleur={couleur(c.candidat_id)} />
-                  <div className="min-w-0"><h3 className="truncate font-bold">{nom(c)}</h3><p className="truncate text-sm text-slate-600">{cvs[c.candidat_id]?.titre || 'Domaine non précisé'}</p></div>
-                </div>
-                <p className="text-sm text-slate-600">{c.candidat?.lieu_residence}{cvs[c.candidat_id]?.annees != null && ` · ${dureeLisible(cvs[c.candidat_id].annees)} d'expérience`}</p>
-                <p className="text-sm text-slate-600">Poste : {c.poste}</p>
-                <span className={`self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUTS[c.statut][1]}`}>{STATUTS[c.statut][0]}</span>
-                <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                  <button disabled={!cvs[c.candidat_id]?.chemin} onClick={() => ouvrirCv(cvs[c.candidat_id].chemin).catch((e) => setErreur(e.message))} className={bouton}><IconeOeil />Voir le CV</button>
-                  <button onClick={() => ouvrirConversation(c.id)} className={boutonClair}><span className="text-violet-600"><IconeBulle /></span>Conversation</button>
-                </div>
-              </article>
-            ))}
-          </div>
+      <div hidden={onglet !== 'vivier'}>
+        <TitrePage icone={ICONES_MENU.vivier} couleur="bg-teal-100 text-teal-600" titre="Vivier de candidats">Tous les candidats que vous avez contactés et leur CV, au même endroit.</TitrePage>
+        {contacts.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Votre vivier est vide : les candidats que vous contactez apparaîtront ici.</p>}
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {contacts.map((c) => (
+            <article key={c.id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center gap-2.5">
+                <Avatar texte={`${c.candidat?.prenom?.[0] ?? ''}${c.candidat?.nom?.[0] ?? ''}`.toUpperCase()} couleur={couleur(c.candidat_id)} />
+                <div className="min-w-0"><h3 className="truncate font-bold">{nom(c)}</h3><p className="truncate text-sm text-slate-600">{cvs[c.candidat_id]?.titre || 'Domaine non précisé'}</p></div>
+              </div>
+              <p className="text-sm text-slate-600">{c.candidat?.lieu_residence}{cvs[c.candidat_id]?.annees != null && ` · ${dureeLisible(cvs[c.candidat_id].annees)} d'expérience`}</p>
+              <p className="text-sm text-slate-600">Poste : {c.poste}</p>
+              <span className={`self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUTS[c.statut][1]}`}>{STATUTS[c.statut][0]}</span>
+              <div className="mt-auto flex flex-wrap gap-2 pt-1">
+                <button disabled={!cvs[c.candidat_id]?.chemin} onClick={() => ouvrirCv(cvs[c.candidat_id].chemin).catch((e) => setErreur(e.message))} className={bouton}><IconeOeil />Voir le CV</button>
+                <button onClick={() => ouvrirConversation(c.id)} className={boutonClair}><span className="text-violet-600"><IconeBulle /></span>Conversation</button>
+              </div>
+            </article>
+          ))}
         </div>
-      )}
+      </div>
 
       {aContacter && <FenetreContact candidat={aContacter} moi={profil.id} onFermer={() => setAContacter(null)}
         onEnvoye={() => { setAContacter(null); charger() }} />}
