@@ -91,7 +91,7 @@ export default function App() {
       <main className="mx-auto max-w-6xl px-4 py-8">
         <Routes>
           {profil.role === 'candidat' && <Route path="/candidat" element={<EspaceCandidat profil={profil} />} />}
-          {profil.role === 'recruteur' && <Route path="/recruteur" element={<EspaceRecruteur />} />}
+          {profil.role === 'recruteur' && <Route path="/recruteur" element={<EspaceRecruteur profil={profil} />} />}
           <Route path="*" element={<Navigate to={accueil} />} />
         </Routes>
       </main>
