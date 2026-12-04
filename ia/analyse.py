@@ -229,10 +229,14 @@ def _texte(valeur) -> str | None:
     return t or None
 
 
-def _prenom(valeur) -> str | None:
-    """« ANGE URIEL » → « Ange Uriel » (un prénom écrit tout en majuscules est remis en forme)."""
-    prenom = _texte(valeur)
-    return prenom.title() if prenom and prenom.isupper() else prenom
+def _nom_propre(valeur) -> str | None:
+    """
+    Un nom ou des prénoms écrits tout en majuscules sont remis en forme, une majuscule au début de chaque mot :
+    « AKPA » → « Akpa », « ANGE URIEL » → « Ange Uriel », « N'GUESSAN KONÉ » → « N'Guessan Koné ».
+    Écrits autrement, ils sont gardés tels quels.
+    """
+    texte = _texte(valeur)
+    return texte.title() if texte and texte.isupper() else texte
 
 
 MOIS = ["janv.", "fév.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
@@ -340,8 +344,8 @@ def controler_fiche(brute: dict, texte: str) -> dict:
         experiences.append(exp)
     date_naissance = date_naissance_du_cv(brute.get("date_naissance"), texte)
     return {
-        "nom": _texte(brute.get("nom")),
-        "prenom": _prenom(brute.get("prenom")),
+        "nom": _nom_propre(brute.get("nom")),
+        "prenom": _nom_propre(brute.get("prenom")),
         "date_naissance": date_naissance,
         # l'âge écrit n'est gardé que s'il n'y a pas de date de naissance (sinon l'âge est calculé à partir d'elle)
         "age": None if date_naissance else age_du_cv(brute.get("age"), texte),
