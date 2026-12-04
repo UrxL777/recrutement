@@ -1,7 +1,12 @@
-// Connexion et inscription (Supabase Auth). Le mot de passe n'est jamais géré par notre code.
-// À l'inscription, le rôle, le nom… sont envoyés avec le compte : le trigger creer_profil crée le profil.
+// La connexion et l'inscription (Supabase Auth). Le mot de passe n'est jamais géré par notre code.
+// Démarche :
+//   1. à gauche (en haut sur téléphone), le panneau bleu marine : diaporama de photos, logo, phrase d'accroche
+//   2. à droite, trois étapes possibles :
+//        connexion → (pas de compte) choix du type de compte (candidat ou recruteur) → informations
+//   3. à l'inscription, le rôle, le nom… partent avec le compte : le trigger creer_profil crée le profil
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
+import Logo from '../composants/Logo'
 
 const TRADUCTIONS = [
   [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
@@ -13,10 +18,70 @@ const TRADUCTIONS = [
 ]
 const traduire = (message) => (TRADUCTIONS.find(([motif]) => motif.test(message)) || [null, message])[1]
 
-const champ = 'w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-principal focus:outline-none'
+const PHOTOS = [
+  ['/images/1-poignee-de-main.jpg', 'Une poignée de main au-dessus de CV posés sur un bureau'],
+  ['/images/2-entretien.jpg', 'Un recruteur échange avec un candidat pendant un entretien'],
+  ['/images/3-bureau.jpg', 'Une équipe au travail dans un bureau lumineux'],
+]
+const DUREE_PHOTO = 5000   // une nouvelle photo toutes les 5 secondes
+
+const champ = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
+const bouton = 'w-full rounded-xl bg-principal py-3 font-semibold text-white hover:bg-principal-fonce disabled:opacity-60'
+const lien = 'font-semibold text-principal hover:underline'
+
+// Le panneau de gauche : les photos qui défilent, le logo et la phrase d'accroche
+function Vitrine() {
+  const [photo, setPhoto] = useState(0)
+  useEffect(() => {
+    const minuteur = setInterval(() => setPhoto((p) => (p + 1) % PHOTOS.length), DUREE_PHOTO)
+    return () => clearInterval(minuteur)
+  }, [photo])   // un clic sur un point relance le compte à rebours
+  return (
+    <div className="relative flex min-h-[380px] flex-col overflow-hidden bg-marine px-[max(16px,env(safe-area-inset-left))] py-6 text-white md:min-h-full md:py-10">
+      <div className="absolute inset-0" aria-hidden="true">
+        {PHOTOS.map(([src], i) => (
+          <div key={src} className={`diapo absolute inset-0 bg-cover bg-[center_30%] ${i === photo ? 'visible' : ''}`} style={{ backgroundImage: `url(${src})` }} />
+        ))}
+      </div>
+      {/* le voile bleu marine : le texte reste lisible sur toutes les photos */}
+      <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(11,31,68,.78) 0%, rgba(11,31,68,.25) 38%, rgba(11,31,68,.35) 55%, rgba(7,21,47,.95) 100%), linear-gradient(90deg, rgba(11,31,68,.55), rgba(11,31,68,0) 70%)' }} />
+      <div className="relative ml-auto flex w-full max-w-xl flex-1 flex-col justify-between gap-6">
+        <Logo taille={40} clair />
+        <div className="grid gap-3.5">
+          <h1 className="text-[27px] font-extrabold leading-tight text-balance md:text-4xl">
+            Vous cherchez un emploi&nbsp;? <span className="text-or">Ou le bon talent&nbsp;?</span>
+          </h1>
+          <p className="max-w-md text-[#c9d6f6] md:text-base">RecrutSmart met en relation candidats et recruteurs : l'IA lit chaque CV et montre pourquoi un profil correspond.</p>
+          <div className="flex gap-1.5">
+            {PHOTOS.map(([, alt], i) => (
+              <button key={alt} type="button" onClick={() => setPhoto(i)} aria-label={`Photo ${i + 1} : ${alt}`}
+                className={`h-2 rounded transition-all ${i === photo ? 'w-6 bg-or' : 'w-2 bg-white/45'}`} />
+            ))}
+          </div>
+          <div className="hidden flex-wrap gap-5 text-[13px] text-[#c9d6f6] md:flex">
+            <span><b className="block font-titre text-lg text-white">CV lu en entier</b>pas seulement des mots-clés</span>
+            <span><b className="block font-titre text-lg text-white">Preuves à l'appui</b>chaque critère est justifié</span>
+            <span><b className="block font-titre text-lg text-white">100 % gratuit</b>pour les candidats</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CarteRole({ choisi, onChoisir, titre, texte, icone }) {
+  return (
+    <button type="button" onClick={onChoisir} aria-pressed={choisi}
+      className={`grid grid-cols-[52px_1fr_20px] items-center gap-3.5 rounded-2xl border-2 p-4 text-left ${choisi ? 'border-principal bg-ciel-pale' : 'border-slate-200 bg-white hover:border-blue-200'}`}>
+      <span className="grid h-13 w-13 place-items-center rounded-2xl bg-ciel text-principal">{icone}</span>
+      <span><b className="block font-titre text-base">{titre}</b><span className="text-sm text-slate-600">{texte}</span></span>
+      <span className={`h-5 w-5 rounded-full ${choisi ? 'border-[6px] border-principal' : 'border-2 border-slate-300'}`} />
+    </button>
+  )
+}
 
 export default function Connexion() {
-  const [mode, setMode] = useState('connexion')
+  const [etape, setEtape] = useState('connexion')   // 'connexion' | 'role' | 'infos'
   const [form, setForm] = useState({ role: 'candidat', prenom: '', nom: '', lieu_residence: '', entreprise: '', site_web: '', email: '', mdp: '' })
   const [lieux, setLieux] = useState([])
   const [erreur, setErreur] = useState('')
@@ -29,81 +94,123 @@ export default function Connexion() {
   }, [])
 
   const changer = (cle) => (e) => setForm({ ...form, [cle]: e.target.value })
+  const aller = (e) => { setEtape(e); setErreur(''); setInfo('') }
+  const recruteur = form.role === 'recruteur'
 
-  async function envoyer(e) {
+  async function seConnecter(e) {
     e.preventDefault()
     setErreur(''); setInfo(''); setChargement(true)
-    if (mode === 'connexion') {
-      const { error } = await supabase.auth.signInWithPassword({ email: form.email.trim(), password: form.mdp })
-      if (error) setErreur(traduire(error.message))
-    } else {
-      const { data, error } = await supabase.auth.signUp({
-        email: form.email.trim(),
-        password: form.mdp,
-        options: {
-          data: {
-            role: form.role, prenom: form.prenom, nom: form.nom, lieu_residence: form.lieu_residence,
-            entreprise: form.role === 'recruteur' ? form.entreprise : '',
-            site_web: form.role === 'recruteur' ? form.site_web : '',
-          },
-        },
-      })
-      if (error) setErreur(traduire(error.message))
-      else if (!data.session) setInfo('Compte créé ! Confirmez votre adresse e-mail (lien reçu par e-mail), puis connectez-vous.')
-    }
+    const { error } = await supabase.auth.signInWithPassword({ email: form.email.trim(), password: form.mdp })
+    if (error) setErreur(traduire(error.message))
     setChargement(false)
   }
 
+  async function motDePasseOublie() {
+    setErreur(''); setInfo('')
+    if (!form.email.trim()) { setErreur('Écrivez d\'abord votre adresse e-mail, puis cliquez sur « Mot de passe oublié ? ».'); return }
+    const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), { redirectTo: window.location.origin })
+    if (error) setErreur(traduire(error.message))
+    else setInfo('Si un compte existe avec cette adresse, un e-mail vient de partir pour choisir un nouveau mot de passe.')
+  }
+
+  async function creerCompte(e) {
+    e.preventDefault()
+    setErreur(''); setInfo(''); setChargement(true)
+    const { data, error } = await supabase.auth.signUp({
+      email: form.email.trim(),
+      password: form.mdp,
+      options: {
+        data: {
+          role: form.role, prenom: form.prenom, nom: form.nom, lieu_residence: form.lieu_residence,
+          entreprise: recruteur ? form.entreprise : '',
+          site_web: recruteur ? form.site_web : '',
+        },
+      },
+    })
+    if (error) setErreur(traduire(error.message))
+    else if (!data.session) { aller('connexion'); setInfo('Compte créé ! Confirmez votre adresse e-mail (lien reçu par e-mail), puis connectez-vous.') }
+    setChargement(false)
+  }
+
+  const messages = (
+    <>
+      {erreur && <p className="mb-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{erreur}</p>}
+      {info && <p className="mb-3 rounded-xl bg-green-50 px-3.5 py-2.5 text-sm text-green-800">{info}</p>}
+    </>
+  )
+
   return (
-    <div className="mx-auto max-w-md px-4 py-12">
-      <h1 className="text-center text-3xl font-bold text-principal-fonce">RecrutSmart</h1>
-      <p className="mt-2 text-center text-slate-600">Le recrutement intelligent : déposez votre CV, ou trouvez le bon profil.</p>
-
-      <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-sm font-medium">
-          {['connexion', 'inscription'].map((m) => (
-            <button key={m} onClick={() => { setMode(m); setErreur(''); setInfo('') }}
-              className={`rounded-md py-2 ${mode === m ? 'bg-white shadow-sm' : 'text-slate-500'}`}>
-              {m === 'connexion' ? 'Se connecter' : "S'inscrire"}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={envoyer} className="space-y-4">
-          {mode === 'inscription' && (
+    <div className="grid min-h-full md:grid-cols-[1.05fr_1fr]">
+      <Vitrine />
+      <div className="grid items-center bg-white px-[max(16px,env(safe-area-inset-right))] py-8 md:py-10">
+        <div className="mx-auto w-full max-w-[420px]">
+          {etape === 'connexion' && (
             <>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                {[['candidat', 'Je suis candidat'], ['recruteur', 'Je recrute']].map(([role, texte]) => (
-                  <label key={role} className={`cursor-pointer rounded-lg border px-3 py-2 text-center ${form.role === role ? 'border-principal bg-blue-50 font-medium text-principal' : 'border-slate-300'}`}>
-                    <input type="radio" name="role" value={role} checked={form.role === role} onChange={changer('role')} className="hidden" />
-                    {texte}
-                  </label>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <input required placeholder="Prénom" value={form.prenom} onChange={changer('prenom')} className={champ} />
-                <input required placeholder="Nom" value={form.nom} onChange={changer('nom')} className={champ} />
-              </div>
-              <input required list="lieux" placeholder="Lieu de résidence (ex. une commune, une ville)" value={form.lieu_residence} onChange={changer('lieu_residence')} className={champ} />
-              <datalist id="lieux">{lieux.map((l) => <option key={l.nom} value={l.nom} />)}</datalist>
-              {form.role === 'recruteur' && (
-                <>
-                  <input required placeholder="Entreprise" value={form.entreprise} onChange={changer('entreprise')} className={champ} />
-                  <input placeholder="Site web de l'entreprise (facultatif)" value={form.site_web} onChange={changer('site_web')} className={champ} />
-                </>
-              )}
+              <h2 className="text-[26px] font-bold">Bon retour parmi nous</h2>
+              <p className="mb-6 text-slate-600">Connectez-vous pour retrouver votre espace.</p>
+              {messages}
+              <form onSubmit={seConnecter} className="grid gap-4">
+                <label className="grid gap-1.5 text-sm font-semibold">Adresse e-mail
+                  <input required type="email" autoComplete="email" placeholder="vous@exemple.com" value={form.email} onChange={changer('email')} className={champ} /></label>
+                <label className="grid gap-1.5 text-sm font-semibold">Mot de passe
+                  <input required type="password" autoComplete="current-password" placeholder="Votre mot de passe" value={form.mdp} onChange={changer('mdp')} className={champ} /></label>
+                <div className="-mt-1 text-right text-sm"><button type="button" onClick={motDePasseOublie} className={lien}>Mot de passe oublié ?</button></div>
+                <button disabled={chargement} className={bouton}>{chargement ? 'Connexion…' : 'Se connecter'}</button>
+              </form>
+              <p className="mt-6 text-center text-slate-600">Pas encore de compte ? <button type="button" onClick={() => aller('role')} className={lien}>Créer un compte</button></p>
             </>
           )}
-          <input required type="email" placeholder="Adresse e-mail" value={form.email} onChange={changer('email')} className={champ} />
-          <input required type="password" minLength={6} placeholder="Mot de passe (6 caractères minimum)" value={form.mdp} onChange={changer('mdp')} className={champ} />
 
-          {erreur && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
-          {info && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{info}</p>}
+          {etape === 'role' && (
+            <>
+              <button type="button" onClick={() => aller('connexion')} className="mb-4 text-slate-600 hover:text-marine">← Retour à la connexion</button>
+              <div className="mb-5 flex gap-1.5"><span className="h-1 flex-1 rounded bg-principal" /><span className="h-1 flex-1 rounded bg-slate-200" /></div>
+              <h2 className="text-[26px] font-bold">Créer un compte</h2>
+              <p className="mb-5 text-slate-600">Étape 1 sur 2 · Vous êtes…</p>
+              <div className="mb-5 grid gap-3">
+                <CarteRole choisi={!recruteur} onChoisir={() => setForm({ ...form, role: 'candidat' })} titre="Candidat"
+                  texte="Je cherche un emploi ou un stage. Je dépose mon CV, les recruteurs me trouvent."
+                  icone={<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>} />
+                <CarteRole choisi={recruteur} onChoisir={() => setForm({ ...form, role: 'recruteur' })} titre="Recruteur"
+                  texte="Je cherche le bon profil. Je décris le poste, l'IA lit les CV pour moi."
+                  icone={<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18" /></svg>} />
+              </div>
+              <button type="button" onClick={() => aller('infos')} className={bouton}>Continuer</button>
+              <p className="mt-6 text-center text-slate-600">Déjà un compte ? <button type="button" onClick={() => aller('connexion')} className={lien}>Se connecter</button></p>
+            </>
+          )}
 
-          <button disabled={chargement} className="w-full rounded-lg bg-principal py-2.5 font-medium text-white hover:bg-principal-fonce disabled:opacity-60">
-            {chargement ? 'Un instant…' : mode === 'connexion' ? 'Se connecter' : 'Créer mon compte'}
-          </button>
-        </form>
+          {etape === 'infos' && (
+            <>
+              <button type="button" onClick={() => aller('role')} className="mb-4 text-slate-600 hover:text-marine">← Changer de type de compte</button>
+              <div className="mb-5 flex gap-1.5"><span className="h-1 flex-1 rounded bg-principal" /><span className="h-1 flex-1 rounded bg-principal" /></div>
+              <h2 className="text-[26px] font-bold">{recruteur ? 'Votre compte recruteur' : 'Votre compte candidat'}</h2>
+              <p className="mb-5 text-slate-600">Étape 2 sur 2 · {recruteur ? 'Vous pourrez chercher des candidats dès la création du compte.' : 'Vous déposerez votre CV juste après.'}</p>
+              {messages}
+              <form onSubmit={creerCompte} className="grid gap-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1.5 text-sm font-semibold">Nom<input required placeholder="Kouassi" value={form.nom} onChange={changer('nom')} className={champ} /></label>
+                  <label className="grid gap-1.5 text-sm font-semibold">Prénoms<input required placeholder="Marie Ange" value={form.prenom} onChange={changer('prenom')} className={champ} /></label>
+                </div>
+                <label className="grid gap-1.5 text-sm font-semibold">Lieu de résidence
+                  <input required list="lieux" placeholder="Choisissez ou tapez votre commune" value={form.lieu_residence} onChange={changer('lieu_residence')} className={champ} />
+                  <span className="text-xs font-normal text-slate-500">Une commune d'Abidjan ou une autre ville : vous pouvez aussi taper librement.</span>
+                </label>
+                <datalist id="lieux">{lieux.map((l) => <option key={l.nom} value={l.nom} />)}</datalist>
+                {recruteur && (
+                  <>
+                    <label className="grid gap-1.5 text-sm font-semibold">Entreprise<input required placeholder="Nom de votre entreprise" value={form.entreprise} onChange={changer('entreprise')} className={champ} /></label>
+                    <label className="grid gap-1.5 text-sm font-semibold">Site web <span className="font-normal text-slate-500">(facultatif)</span><input placeholder="www.entreprise.ci" value={form.site_web} onChange={changer('site_web')} className={champ} /></label>
+                  </>
+                )}
+                <label className="grid gap-1.5 text-sm font-semibold">Adresse e-mail<input required type="email" autoComplete="email" placeholder="vous@exemple.com" value={form.email} onChange={changer('email')} className={champ} /></label>
+                <label className="grid gap-1.5 text-sm font-semibold">Mot de passe<input required type="password" minLength={6} autoComplete="new-password" placeholder="6 caractères au moins" value={form.mdp} onChange={changer('mdp')} className={champ} /></label>
+                <button disabled={chargement} className={bouton}>{chargement ? 'Création…' : recruteur ? 'Créer mon compte recruteur' : 'Créer mon compte candidat'}</button>
+              </form>
+              <p className="mt-6 text-center text-slate-600">Déjà un compte ? <button type="button" onClick={() => aller('connexion')} className={lien}>Se connecter</button></p>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
