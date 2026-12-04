@@ -46,7 +46,7 @@ function Vitrine() {
       {/* le voile bleu marine : le texte reste lisible sur toutes les photos */}
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(11,31,68,.78) 0%, rgba(11,31,68,.25) 38%, rgba(11,31,68,.35) 55%, rgba(7,21,47,.95) 100%), linear-gradient(90deg, rgba(11,31,68,.55), rgba(11,31,68,0) 70%)' }} />
       <div className="relative ml-auto flex w-full max-w-xl flex-1 flex-col justify-between gap-6">
-        <Logo taille={40} clair />
+        <Logo taille={44} clair slogan />
         <div className="grid gap-3.5">
           <h1 className="text-[27px] font-extrabold leading-tight text-balance md:text-4xl">
             Vous cherchez un emploi&nbsp;? <span className="text-or">Ou le bon talent&nbsp;?</span>

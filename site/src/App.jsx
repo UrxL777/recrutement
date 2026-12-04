@@ -29,7 +29,8 @@ function Entete({ profil }) {
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-        <Logo />
+        <span className="hidden sm:inline-flex"><Logo slogan /></span>
+        <span className="sm:hidden"><Logo /></span>
         <div className="flex items-center gap-3 text-sm">
           <span className="hidden leading-tight text-slate-700 sm:block">
             {profil.prenom} {profil.nom}
