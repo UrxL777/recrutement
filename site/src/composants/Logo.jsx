@@ -1,3 +1,5 @@
+import { IconeCerveau } from './Icones'
+
 // Le logo de RecrutSmart : deux personnes qui se rejoignent (le candidat et le recruteur) et l'étincelle « smart »
 // slogan : la phrase « Plateforme de recrutement intelligente » sous le nom
 export default function Logo({ taille = 32, clair = false, texte = true, slogan = false }) {
@@ -16,8 +18,8 @@ export default function Logo({ taille = 32, clair = false, texte = true, slogan 
           <span className={clair ? 'text-white' : 'text-marine'}>Recrut</span>
           <span className={clair ? 'text-[#8fb0ff]' : 'text-principal'}>Smart</span>
           {slogan && (
-            <span className={`block font-sans text-[11px] font-semibold uppercase tracking-[0.12em] ${clair ? 'text-[#c9d6f6]' : 'text-slate-500'}`}>
-              Plateforme de recrutement intelligente
+            <span className={`flex items-center gap-1.5 font-sans text-[11px] font-semibold uppercase tracking-[0.12em] ${clair ? 'text-[#c9d6f6]' : 'text-slate-500'}`}>
+              <IconeCerveau taille={13} />Plateforme de recrutement intelligente
             </span>
           )}
         </span>

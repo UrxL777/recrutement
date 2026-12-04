@@ -10,12 +10,13 @@ import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { dureeLisible } from './EspaceCandidat'
 import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
+import { IconeAffiner, IconeBulle, IconeEnvoyer, IconeLoupe, IconeOeil, IconeRecommencer, MainSalut, TitrePage } from '../composants/Icones'
 
 const CLE = 'recherche_recrutsmart'
 const ICONES = { trouve: '✅', partiel: '🟡', absent: '⬜' }
 const champ = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
-const bouton = 'rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white hover:bg-principal-fonce disabled:opacity-50'
-const boutonClair = 'rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm hover:bg-ciel-pale'
+const bouton = 'inline-flex items-center gap-2 rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50'
+const boutonClair = 'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium hover:border-blue-200 hover:bg-ciel-pale'
 const COULEURS = ['#2453d6', '#0f766e', '#7c3aed', '#be185d', '#a85a07']
 const couleur = (id) => COULEURS[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % COULEURS.length]
 
@@ -64,13 +65,13 @@ function FenetreContact({ candidat, onFermer, onEnvoye, moi }) {
   return (
     <div className="fixed inset-0 z-40 grid place-items-center bg-marine/50 p-4" onClick={(e) => e.target === e.currentTarget && onFermer()}>
       <form onSubmit={envoyer} role="dialog" aria-modal="true" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-        <h2 className="text-lg font-bold">Contacter {candidat.prenom} {candidat.nom}</h2>
+        <h2 className="flex items-center gap-2.5 text-lg font-bold"><span className="grid h-9 w-9 place-items-center rounded-xl bg-blue-100 text-blue-600"><IconeEnvoyer /></span>Contacter {candidat.prenom} {candidat.nom}</h2>
         <p className="mt-1 mb-4 text-slate-600">L'offre arrive dans son espace, onglet « Offres reçues ». Vous discuterez dès qu'il l'aura acceptée.</p>
         <label className="mb-3 grid gap-1.5 text-sm font-semibold">Poste proposé<input required value={poste} onChange={(e) => setPoste(e.target.value)} placeholder="Ex. Data analyst junior" className={champ} /></label>
         <label className="mb-3 grid gap-1.5 text-sm font-semibold">Message<textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className={champ} /></label>
         <label className="mb-3 grid gap-1.5 text-sm font-semibold">Date d'entretien proposée <span className="font-normal text-slate-500">(facultatif)</span><input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} className={champ} /></label>
         {erreur && <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
-        <div className="flex justify-end gap-2.5"><button type="button" onClick={onFermer} className={boutonClair}>Annuler</button><button disabled={occupe} className={bouton}>{occupe ? 'Envoi…' : "Envoyer l'offre"}</button></div>
+        <div className="flex justify-end gap-2.5"><button type="button" onClick={onFermer} className={boutonClair}>Annuler</button><button disabled={occupe} className={bouton}><IconeEnvoyer />{occupe ? 'Envoi…' : "Envoyer l'offre"}</button></div>
       </form>
     </div>
   )
@@ -112,10 +113,10 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
       </ul>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button onClick={() => ouvrirCv(r.chemin_stockage).catch((e) => onErreur(e.message))} className={boutonClair}>Voir le CV</button>
+        <button onClick={() => ouvrirCv(r.chemin_stockage).catch((e) => onErreur(e.message))} className={boutonClair}><span className="text-blue-600"><IconeOeil /></span>Voir le CV</button>
         {contact
-          ? <><span className="text-sm font-semibold text-green-700">✓ Contacté · {STATUTS[contact.statut][0]}</span><button onClick={() => onConversation(contact.id)} className={boutonClair}>Conversation</button></>
-          : <button onClick={() => onContacter(r)} className={bouton}>Contacter</button>}
+          ? <><span className="text-sm font-semibold text-green-700">✓ Contacté · {STATUTS[contact.statut][0]}</span><button onClick={() => onConversation(contact.id)} className={boutonClair}><span className="text-violet-600"><IconeBulle /></span>Conversation</button></>
+          : <button onClick={() => onContacter(r)} className={bouton}><IconeEnvoyer />Contacter</button>}
         {r.liens.map((l) => (
           <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="rounded-full bg-ciel px-3 py-1 text-xs text-principal">
             {l.url.replace(/^https?:\/\//, '')}
@@ -126,7 +127,7 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
   )
 }
 
-function Recherche({ contacts, onContacter, onConversation }) {
+function Recherche({ prenom, contacts, onContacter, onConversation }) {
   const memoire = lireMemoire()
   const [messages, setMessages] = useState(memoire?.messages || [])       // la demande, puis les précisions
   const [echanges, setEchanges] = useState(memoire?.echanges || [])       // la conversation affichée
@@ -163,15 +164,18 @@ function Recherche({ contacts, onContacter, onConversation }) {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold">Trouver un candidat</h1>
-      <p className="mt-1 text-slate-600">Décrivez le profil comme à un collègue : métier, compétences, expérience, lieu, et tout autre critère. L'IA lit tous les CV et vous montre les preuves.</p>
+      <h1 className="flex items-center gap-2.5 text-2xl font-bold">Bonjour {prenom} <MainSalut /></h1>
+      <p className="mt-1 text-slate-600">Trouvez le bon candidat : décrivez le profil comme à un collègue (métier, compétences, expérience, lieu, et tout autre critère). L'IA lit tous les CV et vous montre les preuves.</p>
 
       {/* 1. La barre de recherche */}
       <form onSubmit={(e) => { e.preventDefault(); chercher(saisie, true) }} className="mt-6 flex flex-col gap-3 md:flex-row">
-        <input value={saisie} onChange={(e) => setSaisie(e.target.value)} className={champ}
-          placeholder="Décrivez le profil recherché…" />
-        <button disabled={chargement || !saisie.trim()} className="shrink-0 rounded-xl bg-principal px-6 py-3 font-semibold text-white hover:bg-principal-fonce disabled:opacity-50">
-          {chargement && !resultat ? 'Recherche…' : 'Rechercher'}
+        <span className="relative block w-full">
+          <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-principal"><IconeLoupe taille={18} /></span>
+          <input value={saisie} onChange={(e) => setSaisie(e.target.value)} className={`${champ} pl-11`}
+            placeholder="Décrivez le profil recherché…" />
+        </span>
+        <button disabled={chargement || !saisie.trim()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-principal px-6 py-3 font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50">
+          <IconeLoupe />{chargement && !resultat ? 'Recherche…' : 'Rechercher'}
         </button>
       </form>
 
@@ -180,7 +184,7 @@ function Recherche({ contacts, onContacter, onConversation }) {
       {resultat && (
         <>
           {/* 2. La conversation avec l'agent, et la case pour affiner */}
-          <div className="mt-8 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+          <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-violet-50/60 p-4">
             <div className="space-y-2">
               {echanges.map((m, i) => (
                 <p key={i} className={`text-sm ${m.role === 'agent' ? 'text-principal-fonce' : 'text-slate-700'}`}>
@@ -192,11 +196,11 @@ function Recherche({ contacts, onContacter, onConversation }) {
               <input value={precision} onChange={(e) => setPrecision(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-principal focus:outline-none"
                 placeholder="Affiner la recherche (ajouter, retirer ou changer un critère)…" />
-              <button disabled={chargement || !precision.trim()} className="shrink-0 rounded-lg bg-principal px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-                {chargement ? '…' : 'Affiner'}
+              <button disabled={chargement || !precision.trim()} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                <IconeAffiner />{chargement ? '…' : 'Affiner'}
               </button>
-              <button type="button" onClick={recommencer} className="shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm">
-                Nouvelle recherche
+              <button type="button" onClick={recommencer} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium">
+                <span className="text-amber-600"><IconeRecommencer /></span><span className="hidden sm:inline">Nouvelle recherche</span>
               </button>
             </form>
           </div>
@@ -277,18 +281,17 @@ export default function EspaceRecruteur({ profil }) {
   return (
     <div className="pb-20 sm:pb-0">
       <Onglets actif={onglet} onChanger={allerA} onglets={[
-        { id: 'rechercher', texte: 'Rechercher', icone: ICONES_MENU.rechercher },
-        { id: 'recrutements', texte: 'Mes recrutements', icone: ICONES_MENU.recrutements, nb: nbMessages },
-        { id: 'vivier', texte: 'Vivier', icone: ICONES_MENU.vivier },
+        { id: 'rechercher', texte: 'Rechercher', icone: ICONES_MENU.rechercher, teinte: 'bleu' },
+        { id: 'recrutements', texte: 'Mes recrutements', icone: ICONES_MENU.recrutements, teinte: 'violet', nb: nbMessages },
+        { id: 'vivier', texte: 'Vivier', icone: ICONES_MENU.vivier, teinte: 'sarcelle' },
       ]} />
       {erreur && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
 
-      {onglet === 'rechercher' && <Recherche contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} />}
+      {onglet === 'rechercher' && <Recherche prenom={profil.prenom} contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} />}
 
       {onglet === 'recrutements' && (
         <div>
-          <h1 className="mb-1 text-2xl font-bold">Mes recrutements</h1>
-          <p className="mb-4 text-slate-600">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</p>
+          <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-violet-100 text-violet-600" titre="Mes recrutements">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</TitrePage>
           <div className="mb-3 flex flex-wrap gap-1.5">
             {FILTRES.map(([k, t]) => (
               <button key={k} type="button" onClick={() => { setFiltre(k); setOuverte(null) }}
@@ -315,8 +318,7 @@ export default function EspaceRecruteur({ profil }) {
 
       {onglet === 'vivier' && (
         <div>
-          <h1 className="mb-1 text-2xl font-bold">Vivier de candidats</h1>
-          <p className="mb-6 text-slate-600">Tous les candidats que vous avez contactés et leur CV, au même endroit.</p>
+          <TitrePage icone={ICONES_MENU.vivier} couleur="bg-teal-100 text-teal-600" titre="Vivier de candidats">Tous les candidats que vous avez contactés et leur CV, au même endroit.</TitrePage>
           {contacts.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Votre vivier est vide : les candidats que vous contactez apparaîtront ici.</p>}
           <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {contacts.map((c) => (
@@ -329,8 +331,8 @@ export default function EspaceRecruteur({ profil }) {
                 <p className="text-sm text-slate-600">Poste : {c.poste}</p>
                 <span className={`self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUTS[c.statut][1]}`}>{STATUTS[c.statut][0]}</span>
                 <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                  <button disabled={!cvs[c.candidat_id]?.chemin} onClick={() => ouvrirCv(cvs[c.candidat_id].chemin).catch((e) => setErreur(e.message))} className={bouton}>Voir le CV</button>
-                  <button onClick={() => ouvrirConversation(c.id)} className={boutonClair}>Conversation</button>
+                  <button disabled={!cvs[c.candidat_id]?.chemin} onClick={() => ouvrirCv(cvs[c.candidat_id].chemin).catch((e) => setErreur(e.message))} className={bouton}><IconeOeil />Voir le CV</button>
+                  <button onClick={() => ouvrirConversation(c.id)} className={boutonClair}><span className="text-violet-600"><IconeBulle /></span>Conversation</button>
                 </div>
               </article>
             ))}

@@ -9,11 +9,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
 import Onglets, { ICONES } from '../composants/Onglets'
+import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 
-const bouton = 'rounded-xl bg-principal px-5 py-2.5 font-semibold text-white hover:bg-principal-fonce'
-const boutonClair = 'rounded-xl border border-slate-200 bg-white px-5 py-2.5 hover:bg-ciel-pale'
-const boutonRouge = 'rounded-xl border border-red-200 bg-white px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50'
+const bouton = 'inline-flex items-center gap-2 rounded-xl bg-principal px-5 py-2.5 font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-60'
+const boutonClair = 'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 font-medium hover:border-blue-200 hover:bg-ciel-pale'
+const boutonRouge = 'inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50'
 
 // Une durée en années → « 4 mois », « 1 an », « 3 ans et 2 mois »
 export function dureeLisible(annees) {
@@ -127,7 +128,8 @@ function Depot({ onFichier, dejaUnCv, occupe, champFichier }) {
       onDragLeave={() => setSurvol(false)}
       onDrop={(e) => { e.preventDefault(); setSurvol(false); if (!occupe && e.dataTransfer.files[0]) onFichier(e.dataTransfer.files[0]) }}
       className={`block rounded-2xl border-2 border-dashed p-8 text-center transition ${occupe ? 'cursor-wait opacity-60' : 'cursor-pointer hover:border-principal'} ${survol ? 'border-principal bg-blue-50' : 'border-slate-300 bg-white'}`}>
-      <p className="text-lg font-medium">Déposer votre CV</p>
+      <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-blue-500 to-principal text-white shadow-md shadow-blue-200"><IconeMiseAJour taille={26} /></span>
+      <p className="font-titre text-lg font-bold">Déposer votre CV</p>
       <p className="mt-1 text-sm text-slate-500">Cliquez ici ou glissez votre fichier. PDF ou Word (.docx), {TAILLE_MAX_MO} Mo maximum.</p>
       {dejaUnCv && (
         <p className="mx-auto mt-3 max-w-xl text-sm text-principal-fonce">
@@ -233,7 +235,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-bold">Bonjour {profil.prenom}</h1>
+      <h1 className="mb-1 flex items-center gap-2.5 text-2xl font-bold">Bonjour {profil.prenom} <MainSalut /></h1>
       <p className="mb-6 text-slate-600">{publie ? 'Votre CV est en ligne : les recruteurs vous trouvent grâce à tout son contenu.' : "Déposez votre CV : il est lu et rangé en fiche. Rien n'est publié avant votre accord."}</p>
 
       {montrerDepot && <Depot onFichier={deposer} dejaUnCv={Boolean(publie)} occupe={Boolean(occupe)} champFichier={champFichier} />}
@@ -254,10 +256,10 @@ function MonCv({ profil, offres, candidatures, allerA }) {
           <p className="mb-4 rounded-xl bg-ciel px-4 py-3 text-sm text-marine-clair">Rien n'est encore enregistré. Si c'est juste, publiez votre CV. Sinon, redéposez-le : il sera lu à nouveau.</p>
           <FicheIdentite fiche={apercu} profil={profil} />
           <div className="mt-6 flex flex-wrap gap-3">
-            <button onClick={publier} className={bouton}>Publier mon CV</button>
-            <button onClick={voirFichierDepose} className={boutonClair}>Voir le fichier déposé</button>
-            <button onClick={() => champFichier.current?.click()} className={boutonClair}>Redéposer</button>
-            <button onClick={annuler} className={boutonClair}>Annuler</button>
+            <button onClick={publier} className={bouton}><IconeEnvoyer />Publier mon CV</button>
+            <button onClick={voirFichierDepose} className={boutonClair}><span className="text-blue-600"><IconeOeil /></span>Voir le fichier déposé</button>
+            <button onClick={() => champFichier.current?.click()} className={boutonClair}><span className="text-amber-600"><IconeRecommencer /></span>Redéposer</button>
+            <button onClick={annuler} className={boutonClair}><span className="text-slate-500"><IconeCroix /></span>Annuler</button>
           </div>
           <input ref={champFichier} type="file" accept=".pdf,.docx" className="hidden" onChange={(e) => { if (e.target.files[0]) deposer(e.target.files[0]); e.target.value = '' }} />
         </section>
@@ -266,27 +268,32 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       {/* Le CV publié : un bloc compact */}
       {publie && !apercu && !miseAJour && !occupe && (
         <>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <div className="h-1.5 bg-gradient-to-r from-principal via-violet-500 to-or" aria-hidden="true" />
+            <div className="p-5">
             <div className="grid grid-cols-[auto_1fr] items-center gap-3.5">
-              <span className="grid h-14 w-11 place-items-center rounded-lg bg-ciel text-xs font-bold text-principal">{(cv.type_fichier || 'pdf').toUpperCase()}</span>
+              <span className="grid h-14 w-12 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-principal text-white shadow-sm shadow-blue-200"><IconeDocument taille={22} /></span>
               <div className="min-w-0">
                 <b className="break-all">{cv.nom_fichier}</b> <span className="ml-1 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700">Publié</span>
                 <p className="text-sm text-slate-600">Publié le {new Date(cv.cree_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}{fichePubliee.titre ? ` · ${fichePubliee.titre}` : ''}</p>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2.5">
-              <button onClick={() => ouvrirCv(cv.chemin_stockage).catch((e) => setErreur(e.message))} className={boutonClair}>Voir mon CV</button>
-              <button onClick={() => setFicheOuverte(!ficheOuverte)} className={boutonClair}>{ficheOuverte ? 'Masquer ma fiche' : 'Voir ma fiche'}</button>
-              <button onClick={() => { setMiseAJour(true); setMessage('') }} className={bouton}>Mettre à jour mon CV</button>
+              <button onClick={() => ouvrirCv(cv.chemin_stockage).catch((e) => setErreur(e.message))} className={boutonClair}><span className="text-blue-600"><IconeOeil /></span>Voir mon CV</button>
+              <button onClick={() => setFicheOuverte(!ficheOuverte)} className={boutonClair}><span className="text-violet-600"><IconeFiche /></span>{ficheOuverte ? 'Masquer ma fiche' : 'Voir ma fiche'}</button>
+              <button onClick={() => { setMiseAJour(true); setMessage('') }} className={bouton}><IconeMiseAJour />Mettre à jour mon CV</button>
+            </div>
             </div>
           </section>
           {ficheOuverte && <div className="mt-4"><FicheIdentite fiche={fichePubliee} profil={profil} /></div>}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <button onClick={() => allerA('offres')} className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-blue-200">
-              <b className="block font-titre text-2xl text-marine">{offres}</b><span className="text-sm text-slate-600">offre{offres > 1 ? 's' : ''} reçue{offres > 1 ? 's' : ''} à traiter →</span>
+            <button onClick={() => allerA('offres')} className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-amber-200 hover:bg-amber-50/40">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-600"><IconeOffre taille={22} /></span>
+              <span><b className="block font-titre text-2xl text-marine">{offres}</b><span className="text-sm text-slate-600">offre{offres > 1 ? 's' : ''} reçue{offres > 1 ? 's' : ''} à traiter →</span></span>
             </button>
-            <button onClick={() => allerA('candidatures')} className="rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-blue-200">
-              <b className="block font-titre text-2xl text-marine">{candidatures}</b><span className="text-sm text-slate-600">candidature{candidatures > 1 ? 's' : ''} en cours →</span>
+            <button onClick={() => allerA('candidatures')} className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-200 hover:bg-emerald-50/40">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-600"><IconeCandidatures taille={22} /></span>
+              <span><b className="block font-titre text-2xl text-marine">{candidatures}</b><span className="text-sm text-slate-600">candidature{candidatures > 1 ? 's' : ''} en cours →</span></span>
             </button>
           </div>
         </>
@@ -311,21 +318,20 @@ function OffresRecues({ offres, refusees, onRepondu }) {
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-bold">Offres reçues</h1>
-      <p className="mb-6 text-slate-600">Des recruteurs ont trouvé votre CV et vous proposent un poste. Acceptez pour discuter avec eux.</p>
+      <TitrePage icone={<IconeOffre taille={22} />} couleur="bg-amber-100 text-amber-600" titre="Offres reçues">Des recruteurs ont trouvé votre CV et vous proposent un poste. Acceptez pour discuter avec eux.</TitrePage>
       {erreur && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
       {offres.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Aucune nouvelle offre pour le moment. Votre CV reste visible des recruteurs.</p>}
       {offres.map((o) => (
         <article key={o.id} className={`mb-3 rounded-2xl border bg-white p-5 ${o.lu ? 'border-slate-200' : 'border-blue-200 ring-3 ring-ciel'}`}>
           <div className="flex flex-wrap justify-between gap-2">
-            <div><h3 className="text-base font-bold">{o.poste}</h3><p className="text-sm text-slate-600">{entreprise(o)} · {o.recruteur?.prenom} {o.recruteur?.nom} · {dateCourte(o.cree_le)}</p></div>
+            <div className="flex gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-600"><IconeOffre taille={20} /></span><div><h3 className="text-base font-bold">{o.poste}</h3><p className="text-sm text-slate-600">{entreprise(o)} · {o.recruteur?.prenom} {o.recruteur?.nom} · {dateCourte(o.cree_le)}</p></div></div>
             {!o.lu && <span className="self-start rounded-full bg-principal px-2.5 py-0.5 text-xs font-semibold text-white">Nouveau</span>}
           </div>
           <p className="my-3 whitespace-pre-line rounded-xl bg-fond px-4 py-3">{o.message}</p>
           {o.date_entretien && <p className="text-sm font-semibold text-amber-700">Entretien proposé : {dateEntretien(o.date_entretien)}</p>}
           <div className="mt-4 flex flex-wrap gap-2.5">
-            <button disabled={occupe === o.id} onClick={() => repondre(o, 'accepte')} className={bouton}>Accepter et discuter</button>
-            <button disabled={occupe === o.id} onClick={() => setARefuser(o)} className={boutonRouge}>Refuser</button>
+            <button disabled={occupe === o.id} onClick={() => repondre(o, 'accepte')} className={bouton}><IconeValider />Accepter et discuter</button>
+            <button disabled={occupe === o.id} onClick={() => setARefuser(o)} className={boutonRouge}><IconeCroix />Refuser</button>
           </div>
         </article>
       ))}
@@ -348,7 +354,7 @@ function OffresRecues({ offres, refusees, onRepondu }) {
             <p className="mt-1 text-slate-600">{entreprise(aRefuser)} sera prévenu. Vous ne pourrez plus accepter cette offre ensuite.</p>
             <div className="mt-5 flex justify-end gap-2.5">
               <button onClick={() => setARefuser(null)} className={boutonClair}>Annuler</button>
-              <button onClick={() => repondre(aRefuser, 'refuse')} className={boutonRouge}>Refuser l'offre</button>
+              <button onClick={() => repondre(aRefuser, 'refuse')} className={boutonRouge}><IconeCroix />Refuser l'offre</button>
             </div>
           </div>
         </div>
@@ -402,16 +408,15 @@ export default function EspaceCandidat({ profil }) {
   return (
     <div className="pb-20 sm:pb-0">
       <Onglets actif={onglet} onChanger={allerA} onglets={[
-        { id: 'cv', texte: 'Mon CV', icone: ICONES.cv },
-        { id: 'offres', texte: 'Offres reçues', icone: ICONES.offres, nb: offres.filter((o) => !o.lu).length },
-        { id: 'candidatures', texte: 'Mes candidatures', icone: ICONES.candidatures, nb: nbMessages },
+        { id: 'cv', texte: 'Mon CV', icone: ICONES.cv, teinte: 'bleu' },
+        { id: 'offres', texte: 'Offres reçues', icone: ICONES.offres, teinte: 'ambre', nb: offres.filter((o) => !o.lu).length },
+        { id: 'candidatures', texte: 'Mes candidatures', icone: ICONES.candidatures, teinte: 'vert', nb: nbMessages },
       ]} />
       {onglet === 'cv' && <MonCv profil={profil} offres={offres.length} candidatures={candidatures.filter((c) => c.statut !== 'non_retenu').length} allerA={allerA} />}
       {onglet === 'offres' && <OffresRecues offres={offres} refusees={refusees} onRepondu={apresReponse} />}
       {onglet === 'candidatures' && (
         <div>
-          <h1 className="mb-1 text-2xl font-bold">Mes candidatures</h1>
-          <p className="mb-6 text-slate-600">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</p>
+          <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-emerald-100 text-emerald-600" titre="Mes candidatures">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</TitrePage>
           <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={setOuverte} onFermer={() => setOuverte(null)}
             vide="Aucune candidature pour le moment. Acceptez une offre reçue pour discuter avec le recruteur."
             onMessagesLus={charger}

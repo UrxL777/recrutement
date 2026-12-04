@@ -16,7 +16,8 @@
 
 html, body, #root { height: 100%; }
 body {
-  background-color: var(--color-fond);
+  /* un léger voile bleu en haut de page : le fond n'est pas tout blanc */
+  background: radial-gradient(1100px 420px at 50% -120px, #dfe8fd 0%, rgba(223, 232, 253, 0) 70%) no-repeat, var(--color-fond);
   color: #0e1a33;
 }
 h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
@@ -28,3 +29,8 @@ h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
 @media (prefers-reduced-motion: reduce) {
   .diapo, .diapo.visible { transition: none; animation: none; transform: none; }
 }
+
+/* La main qui salue : un petit mouvement, une fois, à l'arrivée sur la page */
+.main-salut { transform-origin: 70% 80%; animation: salut 1.6s ease-in-out 0.3s 1; }
+@keyframes salut { 0%, 100% { transform: rotate(0); } 20%, 60% { transform: rotate(14deg); } 40%, 80% { transform: rotate(-8deg); } }
+@media (prefers-reduced-motion: reduce) { .main-salut { animation: none; } }
