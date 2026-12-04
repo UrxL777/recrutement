@@ -29,6 +29,11 @@ export const IconeBouclier = (p) => <Svg {...p}><path d="M12 3l8 3v6c0 5-3.5 8-8
 export const IconeCadeau = (p) => <Svg {...p}><rect x="3" y="8" width="18" height="5" rx="1" /><path d="M5 13v8h14v-8M12 8v13M12 8S10.5 3 8 3.5 6.5 8 12 8zM12 8s1.5-5 4-4.5S17.5 8 12 8z" /></Svg>
 export const IconeEtincelle = (p) => <Svg {...p}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></Svg>
 
+export const IconePartager = (p) => <Svg {...p}><path d="M12 15V3M8 7l4-4 4 4" /><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" /></Svg>
+export const IconeCarrePlus = (p) => <Svg {...p}><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 8v8M8 12h8" /></Svg>
+export const IconeTelecharger = (p) => <Svg {...p}><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 21h14" /></Svg>
+export const IconeEcranInstaller = (p) => <Svg {...p}><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4M12 7v6M9.5 10.5L12 13l2.5-2.5" /></Svg>
+
 // Un titre de page : l'icône dans une pastille colorée, le titre et la phrase d'explication
 export function TitrePage({ icone, couleur = 'bg-ciel text-principal', titre, children }) {
   return (
