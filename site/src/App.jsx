@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { supabase } from './supabase'
 import Connexion from './pages/Connexion'
+import NouveauMotDePasse from './pages/NouveauMotDePasse'
 import Logo from './composants/Logo'
 import EspaceCandidat from './pages/EspaceCandidat'
 import EspaceRecruteur from './pages/EspaceRecruteur'
@@ -50,11 +51,16 @@ export default function App() {
   const [profil, setProfil] = useState(null)
   const [erreurProfil, setErreurProfil] = useState('')
   const [essai, setEssai] = useState(0)
+  const [recuperation, setRecuperation] = useState(false)   // arrivé par le lien « mot de passe oublié »
 
   // 1. Qui est connecté ? (et être prévenu à chaque connexion ou déconnexion)
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_evenement, nouvelle) => setSession(nouvelle))
+    const { data } = supabase.auth.onAuthStateChange((evenement, nouvelle) => {
+      setSession(nouvelle)
+      // Arrivé par le lien « mot de passe oublié » : il choisit d'abord un nouveau mot de passe
+      if (evenement === 'PASSWORD_RECOVERY') setRecuperation(true)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -80,6 +86,7 @@ export default function App() {
       </Routes>
     )
   }
+  if (recuperation) return <NouveauMotDePasse onTermine={() => setRecuperation(false)} />
   if (erreurProfil) return <ErreurProfil texte={erreurProfil} onReessayer={() => setEssai(essai + 1)} />
   if (!profil) return <Chargement />
 
