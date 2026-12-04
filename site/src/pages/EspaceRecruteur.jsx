@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { dureeLisible } from './EspaceCandidat'
+import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import { IconeAffiner, IconeBulle, IconeEnvoyer, IconeLoupe, IconeOeil, IconeRecommencer, MainSalut, TitrePage } from '../composants/Icones'
@@ -226,11 +227,10 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
 
 // ── L'espace recruteur : les trois onglets ──
 export default function EspaceRecruteur({ profil }) {
-  const [onglet, setOnglet] = useState('rechercher')
+  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace('rechercher')   // dans l'adresse : « Retour » marche
   const [contacts, setContacts] = useState([])
   const [cvs, setCvs] = useState({})           // candidat_id → { chemin, titre, annees }
   const [nonLus, setNonLus] = useState({})     // contact_id → messages reçus non lus
-  const [ouverte, setOuverte] = useState(null)
   const [filtre, setFiltre] = useState('tous')
   const [aContacter, setAContacter] = useState(null)
   const [erreur, setErreur] = useState('')
@@ -266,8 +266,7 @@ export default function EspaceRecruteur({ profil }) {
     if (error) return setErreur(`Le suivi n'a pas pu être changé : ${error.message}`)
     setContacts((liste) => liste.map((c) => (c.id === contact.id ? { ...c, statut } : c)))
   }
-  function allerA(o) { setOnglet(o); setOuverte(null); window.scrollTo({ top: 0 }) }
-  function ouvrirConversation(id) { setOnglet('recrutements'); setFiltre('tous'); setOuverte(id); window.scrollTo({ top: 0 }) }
+  function ouvrirConversation(id) { setFiltre('tous'); ouvrirDans('recrutements', id) }
 
   const nom = (c) => `${c.candidat?.prenom ?? ''} ${c.candidat?.nom ?? ''}`.trim() || 'Candidat'
   const visibles = contacts.filter((c) => FILTRES.find(([k]) => k === filtre)[2](c.statut))
@@ -294,11 +293,11 @@ export default function EspaceRecruteur({ profil }) {
           <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-violet-100 text-violet-600" titre="Mes recrutements">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</TitrePage>
           <div className="mb-3 flex flex-wrap gap-1.5">
             {FILTRES.map(([k, t]) => (
-              <button key={k} type="button" onClick={() => { setFiltre(k); setOuverte(null) }}
+              <button key={k} type="button" onClick={() => { setFiltre(k); if (ouverte) fermer() }}
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${filtre === k ? 'border-marine bg-marine text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{t}</button>
             ))}
           </div>
-          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={setOuverte} onFermer={() => setOuverte(null)}
+          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
             vide={contacts.length ? 'Aucun recrutement dans ce filtre.' : 'Aucun candidat contacté pour le moment. Lancez une recherche, puis cliquez sur « Contacter ».'}
             onMessagesLus={charger}
             offre={(c) => ({ titre: `Offre envoyée · ${c.contact.poste}`, texte: c.contact.message, entretien: c.contact.date_entretien && new Date(c.contact.date_entretien).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), quand: dateCourte(c.contact.cree_le) })}
