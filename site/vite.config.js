@@ -11,6 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',   // une nouvelle version se met en place toute seule
+      devOptions: { enabled: true },   // installable aussi avec « npm run dev » (pour tester sur son ordinateur)
       includeAssets: ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'images/*.jpg'],
       manifest: {
         name: 'RecrutSmart',

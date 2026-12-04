@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import Logo from '../composants/Logo'
-import { IconeBouclier, IconeCadeau, IconeCadenas, IconeDocument, IconeEntreprise, IconeFleche, IconeGlobe, IconeLieu, IconeMail, IconePersonne, IconeValider, MainSalut } from '../composants/Icones'
+import { ouvrirInstallation } from '../composants/BandeauInstallation'
+import { IconeBouclier, IconeCadeau, IconeCadenas, IconeDocument, IconeEntreprise, IconeFleche, IconeGlobe, IconeLieu, IconeMail, IconePersonne, IconeTelecharger, IconeValider, MainSalut } from '../composants/Icones'
 
 const TRADUCTIONS = [
   [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
@@ -180,6 +181,7 @@ export default function Connexion() {
                 <button disabled={chargement} className={boutonPlein}>{chargement ? 'Connexion…' : <>Se connecter <IconeFleche /></>}</button>
               </form>
               <p className="mt-6 text-center text-slate-600">Pas encore de compte ? <button type="button" onClick={() => aller('role')} className={lien}>Créer un compte</button></p>
+              <p className="mt-3 text-center text-sm"><button type="button" onClick={ouvrirInstallation} className="inline-flex items-center gap-1.5 font-semibold text-slate-500 hover:text-principal"><IconeTelecharger /> Installer l'application</button></p>
             </>
           )}
 

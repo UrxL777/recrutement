@@ -6,6 +6,8 @@ import { supabase } from './supabase'
 import Connexion from './pages/Connexion'
 import NouveauMotDePasse from './pages/NouveauMotDePasse'
 import Logo from './composants/Logo'
+import BandeauInstallation, { ouvrirInstallation } from './composants/BandeauInstallation'
+import { IconeTelecharger } from './composants/Icones'
 import EspaceCandidat from './pages/EspaceCandidat'
 import EspaceRecruteur from './pages/EspaceRecruteur'
 
@@ -37,6 +39,10 @@ function Entete({ profil }) {
             {profil.prenom} {profil.nom}
             <span className="block text-xs text-slate-500">{profil.role === 'recruteur' ? `Recruteur${profil.entreprise ? ' · ' + profil.entreprise : ''}` : 'Candidat'}</span>
           </span>
+          <button onClick={ouvrirInstallation} title="Installer l'application" aria-label="Installer l'application"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-principal hover:bg-ciel-pale">
+            <IconeTelecharger /><span className="hidden md:inline">Installer l'application</span>
+          </button>
           <button onClick={() => supabase.auth.signOut()} className="rounded-xl border border-slate-200 px-3 py-1.5 hover:bg-ciel-pale">
             Déconnexion
           </button>
@@ -46,7 +52,7 @@ function Entete({ profil }) {
   )
 }
 
-export default function App() {
+function Pages() {
   const [session, setSession] = useState(undefined)   // undefined = on ne sait pas encore
   const [profil, setProfil] = useState(null)
   const [erreurProfil, setErreurProfil] = useState('')
@@ -102,6 +108,16 @@ export default function App() {
           <Route path="*" element={<Navigate to={accueil} />} />
         </Routes>
       </main>
+    </>
+  )
+}
+
+// L'application : les pages, et le message d'installation par-dessus (sur toutes les pages)
+export default function App() {
+  return (
+    <>
+      <Pages />
+      <BandeauInstallation />
     </>
   )
 }
