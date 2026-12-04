@@ -46,6 +46,7 @@ Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin o
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Une phrase générale n'est qu'une supposition : « je mange de tout » pour « mange des omelettes », « sportif » pour « joue au football » : "partiel". Une phrase qui cite exactement le critère, même dans une autre partie du CV (« j'aime cuisiner des omelettes » dans les loisirs), est "trouve" : lis tout le CV, loisirs et informations personnelles compris.
+Le masculin et le féminin, le singulier et le pluriel d'un même mot comptent pareil : « Végétalien » répond à « végétalienne », « infirmier » à « infirmière ».
 Lis le sens exact : une négation (« ne… pas », « pas du tout », « sans ») ou une information opposée contredit le critère, et le statut est alors "absent". Un mot qui ressemble au critère sans avoir le même sens ne compte pas. Ne déduis pas un critère d'une information qui ne le prouve pas : ne pas manger de porc ne dit pas si quelqu'un est végétarien ou non.
 Le recruteur peut chercher n'importe quoi, même une information personnelle ou inhabituelle : réponds seulement d'après ce qui est écrit dans le CV.
 Ne te fie qu'au CV et n'invente rien.
