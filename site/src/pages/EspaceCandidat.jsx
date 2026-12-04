@@ -44,13 +44,17 @@ function texteExperience(x) {
   return texte
 }
 
+// Une période écrite avec ses propres parenthèses : « Fév. 2025 – Nov. 2025 (en cours) » → « Fév. 2025 – Nov. 2025, en cours »
+// (sinon on aurait des parenthèses dans des parenthèses)
+const sansParentheses = (t) => t && t.replace(/\s*\(([^)]*)\)/g, ', $1')
+
 // « Licence 3 Économie (Université FHB, 2019 – 2022) »
 function texteFormation(f) {
-  const precisions = [f.etablissement, f.periode].filter(Boolean).join(', ')
+  const precisions = [f.etablissement, sansParentheses(f.periode)].filter(Boolean).join(', ')
   return f.intitule + (precisions ? ` (${precisions})` : '')
 }
 function texteCertification(c) {
-  const precisions = [c.organisme, c.periode].filter(Boolean).join(', ')
+  const precisions = [c.organisme, sansParentheses(c.periode)].filter(Boolean).join(', ')
   return c.intitule + (precisions ? ` (${precisions})` : '')
 }
 // « Tableau de bord des ventes (Power BI, Excel) »
@@ -81,9 +85,9 @@ export function FicheIdentite({ fiche, profil }) {
       <Ligne titre="Nom">{profil?.nom || fiche.nom || 'Non mentionné dans le CV'}</Ligne>
       <Ligne titre="Prénoms">{profil?.prenom || fiche.prenom || 'Non mentionné dans le CV'}</Ligne>
       <Ligne titre="Âge">{age != null ? `${age} ans` : 'Non mentionné dans le CV'}</Ligne>
-      {fiche.titre && <Ligne titre="Métier">{fiche.titre}</Ligne>}
+      {fiche.titre && <Ligne titre="Domaine">{fiche.titre}</Ligne>}
       {(fiche.localisation || profil?.lieu_residence) && <Ligne titre="Lieu">{fiche.localisation || profil.lieu_residence}</Ligne>}
-      {fiche.telephone && <Ligne titre="Téléphone">{fiche.telephone}</Ligne>}
+      {fiche.telephone && <Ligne titre={fiche.telephone.includes(' / ') ? 'Téléphones' : 'Téléphone'}>{fiche.telephone}</Ligne>}
       {fiche.email && <Ligne titre="E-mail">{fiche.email}</Ligne>}
       {liens.length > 0 && (
         <Ligne titre={liens.length > 1 ? 'Liens' : 'Lien'}>

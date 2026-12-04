@@ -41,7 +41,7 @@ Règles :
 - N'invente rien et ne devine rien : seulement ce qui est écrit dans le CV. Une information absente vaut null ou une liste vide.
 - N'oublie rien : chaque information du CV doit se retrouver dans la fiche, à sa place.
 - "nom" : le nom de famille ; "prenom" : tous les prénoms, tels qu'ils sont écrits.
-- "titre" : l'intitulé écrit en tête du CV (le métier ou le poste que le candidat s'attribue), recopié exactement comme il est écrit, sans rien changer, même s'il te semble mal formulé. Seulement si le CV n'a aucun intitulé, déduis le métier de l'ensemble du CV.
+- "titre" : le domaine ou le métier écrit en tête du CV, avec les mots du CV, mais SANS les mots qui disent seulement où en est le candidat (apprenant, étudiant, stagiaire, élève, en formation, aspirant, futur) : « APPRENANT DATA, IA & DÉVELOPPEMENT WEB » → « Data, IA & Développement web ». N'ajoute aucun mot. Seulement si le CV n'a aucun intitulé, déduis le domaine de l'ensemble du CV.
 - "date_naissance" au format AAAA-MM-JJ, seulement si elle est écrite. "age" : un nombre, seulement si l'âge est écrit (« 25 ans »).
 - "experiences" : les emplois et les stages. "debut" et "fin" au format AAAA-MM, ou AAAA si le mois n'est pas écrit ; "fin" vaut "aujourd'hui" pour un poste en cours, null si elle n'est pas écrite. "periode" : la période recopiée telle qu'elle est écrite, ou null.
 - "competences" : tous les langages, outils, logiciels et savoir-faire cités n'importe où dans le CV (y compris dans les expériences et les projets), chacun une seule fois, recopié avec les mots du CV (« Power BI », « gestion de stock »). Pas les qualités humaines (elles vont dans autres_informations).
@@ -109,15 +109,51 @@ def email_du_cv(propose: str | None, texte: str) -> str | None:
     return trouves[0] if trouves else None
 
 
+def _ressemble_a_des_annees(numero: str) -> bool:
+    """« 2019 - 2022 » ou « 2000 2022 » : des années, pas un numéro de téléphone."""
+    groupes = re.findall(r"\d+", numero)
+    return all(len(g) == 4 and 1950 <= int(g) <= 2100 for g in groupes)
+
+
 def telephone_du_cv(propose: str | None, texte: str) -> str | None:
-    """Le téléphone de l'IA si ses chiffres sont dans le CV, sinon le premier numéro trouvé par Python."""
-    chiffres_texte = _chiffres(texte)
-    if propose and len(_chiffres(propose)) >= 8 and _chiffres(propose) in chiffres_texte:
-        return propose.strip()
-    for numero in MOTIF_TELEPHONE.findall(texte):
-        if 8 <= len(_chiffres(numero)) <= 15:
-            return numero.strip()
-    return None
+    """
+    TOUS les numéros de téléphone écrits dans le CV, trouvés par Python (jamais inventés), séparés par « / ».
+    """
+    numeros, vus = [], set()
+    # dans l'ordre du CV ; le numéro de l'IA ne sert que si Python n'en trouve aucun (écriture inhabituelle)
+    candidats = MOTIF_TELEPHONE.findall(texte) or ([propose] if propose and _chiffres(propose) in _chiffres(texte) else [])
+    for numero in candidats:
+        chiffres = _chiffres(numero)
+        if not 8 <= len(chiffres) <= 15 or _ressemble_a_des_annees(numero):
+            continue
+        # le même numéro écrit deux fois (avec ou sans +225) n'est gardé qu'une fois
+        if any(chiffres.endswith(v) or v.endswith(chiffres) for v in vus):
+            continue
+        vus.add(chiffres)
+        numeros.append(numero.strip())
+    return " / ".join(numeros) or None
+
+
+STATUTS = r"(?:apprenante?|[ée]tudiante?|stagiaire|[ée]l[èe]ve|aspirante?|future?|en\s+formation)"
+ACRONYMES = {"IA", "AI", "BI", "IT", "RH", "UX", "UI", "QA", "SQL", "PHP", "BTP", "QHSE", "HSE", "CRM", "ERP", "SEO", "IOS", "API", "DEVOPS"}
+
+
+def domaine_du_cv(titre: str | None) -> str | None:
+    """
+    Le domaine du candidat, tiré de l'intitulé du CV : les mots de statut sont retirés
+    (« APPRENANT DATA, IA & DÉVELOPPEMENT WEB » → « Data, IA & Développement web »), aucun mot n'est ajouté.
+    """
+    t = _texte(titre)
+    if not t:
+        return None
+    # « Apprenant », « Étudiant en », « Stagiaire : »… au début de l'intitulé
+    t = re.sub(rf"^(?:\s*{STATUTS}\b\s*(?:en|de|d['’]|:|-|–)?\s*)+", "", t, flags=re.IGNORECASE).strip(" ,;:-–") or t
+    if t.isupper():   # tout en majuscules : remis en forme, en gardant les sigles (IA, BI, SQL…)
+        mots = [m if m.strip(",;:&/()") in ACRONYMES else m.lower() for m in t.split()]
+        t = " ".join(mots)
+        # une majuscule au début de chaque partie (« data, IA & développement web » → « Data, IA & Développement web »)
+        t = re.sub(r"(^|[,&/]\s*)([a-zà-ÿ])", lambda m: m.group(1) + m.group(2).upper(), t)
+    return t
 
 
 def _mois(valeur, texte: str, aujourd_hui: date) -> int | None:
@@ -312,7 +348,7 @@ def controler_fiche(brute: dict, texte: str) -> dict:
         "email": email_du_cv(_texte(brute.get("email")), texte),
         "telephone": telephone_du_cv(_texte(brute.get("telephone")), texte),
         "localisation": _texte(brute.get("localisation")),
-        "titre": _texte(brute.get("titre")),   # tel qu'écrit dans le CV
+        "titre": domaine_du_cv(brute.get("titre")),   # le domaine, sans « apprenant », « étudiant »…
         "experiences": experiences,
         "annees_experience": annees_experience(experiences, texte, aujourd_hui),
         "liens": liens_du_cv(texte),
