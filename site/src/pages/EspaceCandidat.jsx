@@ -44,13 +44,17 @@ function texteExperience(x) {
   return texte
 }
 
+// Une période écrite avec ses propres parenthèses : « Fév. 2025 – Nov. 2025 (en cours) » → « Fév. 2025 – Nov. 2025, en cours »
+// (sinon on aurait des parenthèses dans des parenthèses)
+const sansParentheses = (t) => t && t.replace(/\s*\(([^)]*)\)/g, ', $1')
+
 // « Licence 3 Économie (Université FHB, 2019 – 2022) »
 function texteFormation(f) {
-  const precisions = [f.etablissement, f.periode].filter(Boolean).join(', ')
+  const precisions = [f.etablissement, sansParentheses(f.periode)].filter(Boolean).join(', ')
   return f.intitule + (precisions ? ` (${precisions})` : '')
 }
 function texteCertification(c) {
-  const precisions = [c.organisme, c.periode].filter(Boolean).join(', ')
+  const precisions = [c.organisme, sansParentheses(c.periode)].filter(Boolean).join(', ')
   return c.intitule + (precisions ? ` (${precisions})` : '')
 }
 // « Tableau de bord des ventes (Power BI, Excel) »
@@ -74,16 +78,24 @@ export function FicheIdentite({ fiche, profil }) {
   const liens = fiche.liens || []
   const formations = fiche.formations || [], certifications = fiche.certifications || [], projets = fiche.projets || []
   const competences = fiche.competences || [], langues = fiche.langues || []
+  // Le surplus, avec la disponibilité tout à la fin
+  const autres = [...(fiche.autres_informations || fiche.rubriques || [])]
+    .sort((a, b) => /disponib/i.test(a.titre) - /disponib/i.test(b.titre))
+  // Le nom complet tel qu'il est écrit dans le CV ; celui de l'inscription seulement si le CV ne le donne pas
+  const nom = fiche.nom || profil?.nom, prenoms = fiche.prenom || profil?.prenom
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Fiche d'identité du CV</h3>
-      {/* Le nom et les prénoms : ceux de l'inscription (sûrs), sinon ceux lus dans le CV */}
-      <Ligne titre="Nom">{profil?.nom || fiche.nom || 'Non mentionné dans le CV'}</Ligne>
-      <Ligne titre="Prénoms">{profil?.prenom || fiche.prenom || 'Non mentionné dans le CV'}</Ligne>
+      {/* 1. L'essentiel, dans le même ordre pour tous les candidats (pas dans l'ordre du CV) :
+             identité, domaine, formations et certifications, puis localisation et contact */}
+      <Ligne titre="Nom">{nom || 'Non mentionné dans le CV'}</Ligne>
+      <Ligne titre="Prénoms">{prenoms || 'Non mentionné dans le CV'}</Ligne>
       <Ligne titre="Âge">{age != null ? `${age} ans` : 'Non mentionné dans le CV'}</Ligne>
-      {fiche.titre && <Ligne titre="Métier">{fiche.titre}</Ligne>}
-      {(fiche.localisation || profil?.lieu_residence) && <Ligne titre="Lieu">{fiche.localisation || profil.lieu_residence}</Ligne>}
-      {fiche.telephone && <Ligne titre="Téléphone">{fiche.telephone}</Ligne>}
+      {fiche.titre && <Ligne titre="Domaine">{fiche.titre}</Ligne>}
+      {formations.length > 0 && <Ligne titre={formations.length > 1 ? 'Formations' : 'Formation'}>{formations.map(texteFormation).join(', ')}</Ligne>}
+      {certifications.length > 0 && <Ligne titre={certifications.length > 1 ? 'Certifications' : 'Certification'}>{certifications.map(texteCertification).join(', ')}</Ligne>}
+      {(fiche.localisation || profil?.lieu_residence) && <Ligne titre="Localisation">{fiche.localisation || profil.lieu_residence}</Ligne>}
+      {fiche.telephone && <Ligne titre={fiche.telephone.includes(' / ') ? 'Téléphones' : 'Téléphone'}>{fiche.telephone}</Ligne>}
       {fiche.email && <Ligne titre="E-mail">{fiche.email}</Ligne>}
       {liens.length > 0 && (
         <Ligne titre={liens.length > 1 ? 'Liens' : 'Lien'}>
@@ -94,16 +106,13 @@ export function FicheIdentite({ fiche, profil }) {
           ))}
         </Ligne>
       )}
+      {/* 2. La suite : expériences, projets, compétences, langues, puis le surplus (centres d'intérêt, disponibilité en dernier) */}
       <div className="mt-3 border-t border-slate-100 pt-3">
         {experiences.length > 0 && <Ligne titre="Expériences">{experiences.map(texteExperience).join(', ')}</Ligne>}
-        {/* Chaque partie importante a sa colonne ; une partie absente du CV n'est pas affichée */}
-        {formations.length > 0 && <Ligne titre={formations.length > 1 ? 'Formations' : 'Formation'}>{formations.map(texteFormation).join(', ')}</Ligne>}
-        {certifications.length > 0 && <Ligne titre={certifications.length > 1 ? 'Certifications' : 'Certification'}>{certifications.map(texteCertification).join(', ')}</Ligne>}
         {projets.length > 0 && <Ligne titre={projets.length > 1 ? 'Projets' : 'Projet'}>{projets.map(texteProjet).join(', ')}</Ligne>}
         {competences.length > 0 && <Ligne titre="Compétences">{competences.join(', ')}</Ligne>}
         {langues.length > 0 && <Ligne titre={langues.length > 1 ? 'Langues' : 'Langue'}>{langues.map((l) => l.langue + (l.niveau ? ` (${l.niveau})` : '')).join(', ')}</Ligne>}
-        {/* Le surplus : tout le reste du CV, par rubrique (qualités, loisirs, habitudes…) */}
-        {(fiche.autres_informations || fiche.rubriques || []).map((r) => <Ligne key={r.titre} titre={r.titre}>{r.contenu}</Ligne>)}
+        {autres.map((r) => <Ligne key={r.titre} titre={r.titre}>{r.contenu}</Ligne>)}
       </div>
     </div>
   )
