@@ -1,37 +1,102 @@
-// L'espace recruteur, sur une seule page :
-//   1. la barre de recherche : le recruteur écrit ce qu'il cherche, en langage naturel
-//   2. le serveur IA (/rechercher) rend les candidats classés : score, critères avec preuves, fiche d'identité
-//   3. « Voir le CV » ouvre le fichier d'origine (lien temporaire)
-//   4. la case « Affiner » : la précision est ajoutée à la conversation, l'agent refait la recherche
-// La conversation est gardée dans le navigateur (sessionStorage), le temps de la visite.
-import { useEffect, useState } from 'react'
-import { appelerServeur, ouvrirCv } from '../supabase'
-import { dureeLisible, FicheIdentite } from './EspaceCandidat'
+// L'espace recruteur, en trois onglets (comme la maquette validée) :
+//   1. Rechercher : le recruteur écrit ce qu'il cherche ; le serveur IA (/rechercher) rend les candidats classés,
+//      avec les preuves. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
+//      La case « Affiner » ajoute une précision : l'agent refait la recherche (gardée le temps de la visite).
+//   2. Mes recrutements : une conversation par candidat contacté (composant Messagerie), le bouton « CV » sur
+//      chaque ligne, et le suivi (entretien planifié, retenu, non retenu) en haut de la conversation
+//   3. Vivier : tous les candidats contactés et leur CV, au même endroit
+import { useCallback, useEffect, useState } from 'react'
+import { appelerServeur, ouvrirCv, supabase } from '../supabase'
+import { dureeLisible } from './EspaceCandidat'
+import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
+import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 
 const CLE = 'recherche_recrutsmart'
 const ICONES = { trouve: '✅', partiel: '🟡', absent: '⬜' }
-const champ = 'w-full rounded-lg border border-slate-300 px-4 py-3 focus:border-principal focus:outline-none'
+const champ = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
+const bouton = 'rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white hover:bg-principal-fonce disabled:opacity-50'
+const boutonClair = 'rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm hover:bg-ciel-pale'
+const COULEURS = ['#2453d6', '#0f766e', '#7c3aed', '#be185d', '#a85a07']
+const couleur = (id) => COULEURS[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % COULEURS.length]
+
+// Le suivi d'une offre, vu par le recruteur
+const STATUTS = {
+  en_attente: ['En attente de réponse', 'bg-slate-100 text-slate-600'],
+  accepte: ['A accepté', 'bg-ciel text-marine-clair'],
+  refuse: ['A décliné', 'bg-red-50 text-red-700'],
+  entretien_planifie: ['Entretien planifié', 'bg-amber-50 text-amber-700'],
+  retenu: ['Retenu', 'bg-green-50 text-green-700'],
+  non_retenu: ['Non retenu', 'bg-red-50 text-red-700'],
+}
+const SUIVI = ['accepte', 'entretien_planifie', 'retenu', 'non_retenu']   // ce que le recruteur peut choisir, une fois l'offre acceptée
+const FILTRES = [['tous', 'Tous', () => true], ['attente', 'En attente', (s) => s === 'en_attente' || s === 'accepte'],
+  ['entretien', 'Entretien', (s) => s === 'entretien_planifie'], ['retenu', 'Retenus', (s) => s === 'retenu'],
+  ['non', 'Non retenus', (s) => s === 'non_retenu' || s === 'refuse']]
+
+const IconeCv = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
+function BoutonCv({ chemin, onErreur, texte = 'CV' }) {
+  return (
+    <button type="button" disabled={!chemin} title={chemin ? undefined : 'Ce candidat n\'a plus de CV publié'}
+      onClick={() => ouvrirCv(chemin).catch((e) => onErreur(e.message))}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-marine-clair hover:border-principal hover:text-principal disabled:opacity-40">
+      {IconeCv}{texte}
+    </button>
+  )
+}
+
+// La fenêtre « Contacter » : le poste, le message, une date d'entretien facultative
+function FenetreContact({ candidat, onFermer, onEnvoye, moi }) {
+  const [poste, setPoste] = useState('')
+  const [message, setMessage] = useState(`Bonjour ${candidat.prenom}, votre profil correspond à notre poste. Seriez-vous disponible pour un entretien ?`)
+  const [date, setDate] = useState('')
+  const [erreur, setErreur] = useState('')
+  const [occupe, setOccupe] = useState(false)
+  async function envoyer(e) {
+    e.preventDefault(); setErreur(''); setOccupe(true)
+    const { data, error } = await supabase.from('contacts').insert({
+      recruteur_id: moi, candidat_id: candidat.candidat_id, poste: poste.trim(), message: message.trim(),
+      date_entretien: date ? new Date(date).toISOString() : null,
+    }).select().single()
+    setOccupe(false)
+    if (error) return setErreur(`L'offre n'a pas pu être envoyée : ${error.message}`)
+    onEnvoye(data)
+  }
+  return (
+    <div className="fixed inset-0 z-40 grid place-items-center bg-marine/50 p-4" onClick={(e) => e.target === e.currentTarget && onFermer()}>
+      <form onSubmit={envoyer} role="dialog" aria-modal="true" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <h2 className="text-lg font-bold">Contacter {candidat.prenom} {candidat.nom}</h2>
+        <p className="mt-1 mb-4 text-slate-600">L'offre arrive dans son espace, onglet « Offres reçues ». Vous discuterez dès qu'il l'aura acceptée.</p>
+        <label className="mb-3 grid gap-1.5 text-sm font-semibold">Poste proposé<input required value={poste} onChange={(e) => setPoste(e.target.value)} placeholder="Ex. Data analyst junior" className={champ} /></label>
+        <label className="mb-3 grid gap-1.5 text-sm font-semibold">Message<textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className={champ} /></label>
+        <label className="mb-3 grid gap-1.5 text-sm font-semibold">Date d'entretien proposée <span className="font-normal text-slate-500">(facultatif)</span><input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} className={champ} /></label>
+        {erreur && <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
+        <div className="flex justify-end gap-2.5"><button type="button" onClick={onFermer} className={boutonClair}>Annuler</button><button disabled={occupe} className={bouton}>{occupe ? 'Envoi…' : "Envoyer l'offre"}</button></div>
+      </form>
+    </div>
+  )
+}
 
 function lireMemoire() {
   try { return JSON.parse(sessionStorage.getItem(CLE)) || null } catch { return null }
 }
 
-function CarteCandidat({ r, nbCriteres, onErreur }) {
-  const [ficheOuverte, setFicheOuverte] = useState(false)
+function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConversation }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-semibold">{r.prenom} {r.nom}</h3>
-          <p className="text-slate-600">
-            {r.titre || 'Domaine non précisé'} · {r.lieu_residence}
-            {r.age != null && ` · ${r.age} ans`}
-            {r.annees_experience != null && ` · ${dureeLisible(r.annees_experience)} d'expérience`}
-          </p>
-          {r.valide_par_candidat && <span className="mt-1 inline-block text-xs font-medium text-green-700">✓ Fiche vérifiée par le candidat</span>}
+    <article className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 gap-3">
+          <Avatar texte={`${r.prenom?.[0] ?? ''}${r.nom?.[0] ?? ''}`.toUpperCase()} couleur={couleur(r.candidat_id)} />
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold">{r.prenom} {r.nom}</h3>
+            <p className="text-slate-600">
+              {r.titre || 'Domaine non précisé'} · {r.lieu_residence}
+              {r.age != null && ` · ${r.age} ans`}
+              {r.annees_experience != null && ` · ${dureeLisible(r.annees_experience)} d'expérience`}
+            </p>
+          </div>
         </div>
-        <div className="text-right">
-          <p className="text-3xl font-bold text-principal">{r.score} %</p>
+        <div className="shrink-0 text-right">
+          <p className="font-titre text-3xl font-extrabold text-marine">{r.score} %</p>
           <p className="text-xs text-slate-500">{r.nb_trouves} critère(s) sur {nbCriteres}</p>
         </div>
       </div>
@@ -46,28 +111,22 @@ function CarteCandidat({ r, nbCriteres, onErreur }) {
         ))}
       </ul>
 
-
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button onClick={() => ouvrirCv(r.chemin_stockage).catch((e) => onErreur(e.message))}
-          className="rounded-lg bg-principal px-4 py-2 text-sm font-medium text-white hover:bg-principal-fonce">
-          Voir le CV
-        </button>
-        <button onClick={() => setFicheOuverte(!ficheOuverte)}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">
-          {ficheOuverte ? 'Masquer la fiche' : 'Voir la fiche'}
-        </button>
+        <button onClick={() => ouvrirCv(r.chemin_stockage).catch((e) => onErreur(e.message))} className={boutonClair}>Voir le CV</button>
+        {contact
+          ? <><span className="text-sm font-semibold text-green-700">✓ Contacté · {STATUTS[contact.statut][0]}</span><button onClick={() => onConversation(contact.id)} className={boutonClair}>Conversation</button></>
+          : <button onClick={() => onContacter(r)} className={bouton}>Contacter</button>}
         {r.liens.map((l) => (
-          <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="rounded-full bg-blue-50 px-3 py-1 text-xs text-principal">
+          <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="rounded-full bg-ciel px-3 py-1 text-xs text-principal">
             {l.url.replace(/^https?:\/\//, '')}
           </a>
         ))}
       </div>
-      {ficheOuverte && <div className="mt-4"><FicheIdentite fiche={r.fiche} profil={{ nom: r.nom, prenom: r.prenom, lieu_residence: r.lieu_residence }} /></div>}
     </article>
   )
 }
 
-export default function EspaceRecruteur() {
+function Recherche({ contacts, onContacter, onConversation }) {
   const memoire = lireMemoire()
   const [messages, setMessages] = useState(memoire?.messages || [])       // la demande, puis les précisions
   const [echanges, setEchanges] = useState(memoire?.echanges || [])       // la conversation affichée
@@ -105,13 +164,13 @@ export default function EspaceRecruteur() {
   return (
     <div>
       <h1 className="text-2xl font-bold">Trouver un candidat</h1>
-      <p className="mt-1 text-slate-600">Décrivez le profil recherché, avec vos mots : métier, compétences, expérience, lieu, et tout autre critère.</p>
+      <p className="mt-1 text-slate-600">Décrivez le profil comme à un collègue : métier, compétences, expérience, lieu, et tout autre critère. L'IA lit tous les CV et vous montre les preuves.</p>
 
       {/* 1. La barre de recherche */}
       <form onSubmit={(e) => { e.preventDefault(); chercher(saisie, true) }} className="mt-6 flex flex-col gap-3 md:flex-row">
         <input value={saisie} onChange={(e) => setSaisie(e.target.value)} className={champ}
           placeholder="Décrivez le profil recherché…" />
-        <button disabled={chargement || !saisie.trim()} className="shrink-0 rounded-lg bg-principal px-6 py-3 font-medium text-white hover:bg-principal-fonce disabled:opacity-50">
+        <button disabled={chargement || !saisie.trim()} className="shrink-0 rounded-xl bg-principal px-6 py-3 font-semibold text-white hover:bg-principal-fonce disabled:opacity-50">
           {chargement && !resultat ? 'Recherche…' : 'Rechercher'}
         </button>
       </form>
@@ -151,11 +210,136 @@ export default function EspaceRecruteur() {
           </h2>
           <div className="mt-4 space-y-4">
             {resultat.resultats.map((r) => (
-              <CarteCandidat key={r.cv_id} r={r} nbCriteres={resultat.criteres.length} onErreur={setErreur} />
+              <CarteCandidat key={r.cv_id} r={r} nbCriteres={resultat.criteres.length} onErreur={setErreur}
+                contact={contacts.find((c) => c.candidat_id === r.candidat_id)} onContacter={onContacter} onConversation={onConversation} />
             ))}
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+// ── L'espace recruteur : les trois onglets ──
+export default function EspaceRecruteur({ profil }) {
+  const [onglet, setOnglet] = useState('rechercher')
+  const [contacts, setContacts] = useState([])
+  const [cvs, setCvs] = useState({})           // candidat_id → { chemin, titre, annees }
+  const [nonLus, setNonLus] = useState({})     // contact_id → messages reçus non lus
+  const [ouverte, setOuverte] = useState(null)
+  const [filtre, setFiltre] = useState('tous')
+  const [aContacter, setAContacter] = useState(null)
+  const [erreur, setErreur] = useState('')
+
+  // Les offres envoyées, avec le candidat, son CV actif et son domaine ; puis les messages non lus
+  const charger = useCallback(async () => {
+    const { data } = await supabase.from('contacts')
+      .select('*, candidat:profils!contacts_candidat_id_fkey(nom, prenom, lieu_residence)')
+      .eq('recruteur_id', profil.id).order('mis_a_jour_le', { ascending: false })
+    setContacts(data || [])
+    const ids = [...new Set((data || []).map((c) => c.candidat_id))]
+    if (ids.length) {
+      const { data: actifs } = await supabase.from('cvs').select('id, candidat_id, chemin_stockage').in('candidat_id', ids).eq('actif', true)
+      const { data: fiches } = await supabase.from('fiches_cv').select('cv_id, titre, annees_experience').in('cv_id', (actifs || []).map((c) => c.id))
+      const parCv = Object.fromEntries((fiches || []).map((f) => [f.cv_id, f]))
+      setCvs(Object.fromEntries((actifs || []).map((c) => [c.candidat_id, { chemin: c.chemin_stockage, titre: parCv[c.id]?.titre, annees: parCv[c.id]?.annees_experience }])))
+    }
+    const { data: recus } = await supabase.from('messages').select('contact_id').eq('lu', false).neq('auteur_id', profil.id)
+    const compte = {}
+    ;(recus || []).forEach((m) => { compte[m.contact_id] = (compte[m.contact_id] || 0) + 1 })
+    setNonLus(compte)
+  }, [profil.id])
+
+  useEffect(() => {
+    charger()
+    const minuteur = setInterval(charger, 20000)   // les réponses des candidats arrivent toutes seules
+    return () => clearInterval(minuteur)
+  }, [charger])
+
+  async function changerStatut(contact, statut) {
+    setErreur('')
+    const { error } = await supabase.from('contacts').update({ statut }).eq('id', contact.id)
+    if (error) return setErreur(`Le suivi n'a pas pu être changé : ${error.message}`)
+    setContacts((liste) => liste.map((c) => (c.id === contact.id ? { ...c, statut } : c)))
+  }
+  function allerA(o) { setOnglet(o); setOuverte(null); window.scrollTo({ top: 0 }) }
+  function ouvrirConversation(id) { setOnglet('recrutements'); setFiltre('tous'); setOuverte(id); window.scrollTo({ top: 0 }) }
+
+  const nom = (c) => `${c.candidat?.prenom ?? ''} ${c.candidat?.nom ?? ''}`.trim() || 'Candidat'
+  const visibles = contacts.filter((c) => FILTRES.find(([k]) => k === filtre)[2](c.statut))
+  const conversations = visibles.map((c) => ({
+    id: c.id, titre: nom(c), sousTitre: `${c.poste}${cvs[c.candidat_id]?.titre ? ' · ' + cvs[c.candidat_id].titre : ''}`,
+    avatar: <Avatar texte={`${c.candidat?.prenom?.[0] ?? ''}${c.candidat?.nom?.[0] ?? ''}`.toUpperCase()} couleur={couleur(c.candidat_id)} />,
+    statut: STATUTS[c.statut], nonLu: nonLus[c.id] || 0, quand: dateCourte(c.mis_a_jour_le), contact: c,
+  }))
+  const nbMessages = Object.values(nonLus).reduce((a, b) => a + b, 0)
+
+  return (
+    <div className="pb-20 sm:pb-0">
+      <Onglets actif={onglet} onChanger={allerA} onglets={[
+        { id: 'rechercher', texte: 'Rechercher', icone: ICONES_MENU.rechercher },
+        { id: 'recrutements', texte: 'Mes recrutements', icone: ICONES_MENU.recrutements, nb: nbMessages },
+        { id: 'vivier', texte: 'Vivier', icone: ICONES_MENU.vivier },
+      ]} />
+      {erreur && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
+
+      {onglet === 'rechercher' && <Recherche contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} />}
+
+      {onglet === 'recrutements' && (
+        <div>
+          <h1 className="mb-1 text-2xl font-bold">Mes recrutements</h1>
+          <p className="mb-4 text-slate-600">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</p>
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {FILTRES.map(([k, t]) => (
+              <button key={k} type="button" onClick={() => { setFiltre(k); setOuverte(null) }}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${filtre === k ? 'border-marine bg-marine text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{t}</button>
+            ))}
+          </div>
+          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={setOuverte} onFermer={() => setOuverte(null)}
+            vide={contacts.length ? 'Aucun recrutement dans ce filtre.' : 'Aucun candidat contacté pour le moment. Lancez une recherche, puis cliquez sur « Contacter ».'}
+            onMessagesLus={charger}
+            offre={(c) => ({ titre: `Offre envoyée · ${c.contact.poste}`, texte: c.contact.message, entretien: c.contact.date_entretien && new Date(c.contact.date_entretien).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), quand: dateCourte(c.contact.cree_le) })}
+            peutEcrire={(c) => !['en_attente', 'refuse'].includes(c.contact.statut)}
+            actionLigne={(c) => <BoutonCv chemin={cvs[c.contact.candidat_id]?.chemin} onErreur={setErreur} />}
+            entete={(c) => (
+              <>
+                <BoutonCv chemin={cvs[c.contact.candidat_id]?.chemin} onErreur={setErreur} texte="Voir le CV" />
+                {SUIVI.includes(c.contact.statut)
+                  ? <select value={c.contact.statut} onChange={(e) => changerStatut(c.contact, e.target.value)} aria-label="Suivi du recrutement"
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm">{SUIVI.map((s) => <option key={s} value={s}>{STATUTS[s][0]}</option>)}</select>
+                  : <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUTS[c.contact.statut][1]}`}>{STATUTS[c.contact.statut][0]}</span>}
+              </>
+            )} />
+        </div>
+      )}
+
+      {onglet === 'vivier' && (
+        <div>
+          <h1 className="mb-1 text-2xl font-bold">Vivier de candidats</h1>
+          <p className="mb-6 text-slate-600">Tous les candidats que vous avez contactés et leur CV, au même endroit.</p>
+          {contacts.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Votre vivier est vide : les candidats que vous contactez apparaîtront ici.</p>}
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {contacts.map((c) => (
+              <article key={c.id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center gap-2.5">
+                  <Avatar texte={`${c.candidat?.prenom?.[0] ?? ''}${c.candidat?.nom?.[0] ?? ''}`.toUpperCase()} couleur={couleur(c.candidat_id)} />
+                  <div className="min-w-0"><h3 className="truncate font-bold">{nom(c)}</h3><p className="truncate text-sm text-slate-600">{cvs[c.candidat_id]?.titre || 'Domaine non précisé'}</p></div>
+                </div>
+                <p className="text-sm text-slate-600">{c.candidat?.lieu_residence}{cvs[c.candidat_id]?.annees != null && ` · ${dureeLisible(cvs[c.candidat_id].annees)} d'expérience`}</p>
+                <p className="text-sm text-slate-600">Poste : {c.poste}</p>
+                <span className={`self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUTS[c.statut][1]}`}>{STATUTS[c.statut][0]}</span>
+                <div className="mt-auto flex flex-wrap gap-2 pt-1">
+                  <button disabled={!cvs[c.candidat_id]?.chemin} onClick={() => ouvrirCv(cvs[c.candidat_id].chemin).catch((e) => setErreur(e.message))} className={bouton}>Voir le CV</button>
+                  <button onClick={() => ouvrirConversation(c.id)} className={boutonClair}>Conversation</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {aContacter && <FenetreContact candidat={aContacter} moi={profil.id} onFermer={() => setAContacter(null)}
+        onEnvoye={() => { setAContacter(null); charger() }} />}
     </div>
   )
 }
