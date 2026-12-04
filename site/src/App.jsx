@@ -73,18 +73,22 @@ function Pages() {
     return () => { data.subscription.unsubscribe(); window.removeEventListener('recuperation-mot-de-passe', parCode) }
   }, [])
 
-  // 2. Son profil : le rôle décide de la page affichée
+  // 2. Son profil : le rôle décide de la page affichée.
+  // On ne le relit que si la PERSONNE change (connexion, déconnexion, autre compte) : quand on revient sur l'onglet,
+  // Supabase renouvelle la session (nouvel objet, même personne) ; sans cette précaution, l'espace était rechargé
+  // et le travail en cours (CV déposé, fiche pas encore publiée, message tapé…) était perdu.
+  const idUtilisateur = session?.user?.id
   useEffect(() => {
     setProfil(null)
     setErreurProfil('')
-    if (!session) return
-    supabase.from('profils').select('*').eq('id', session.user.id).maybeSingle()
+    if (!idUtilisateur) return
+    supabase.from('profils').select('*').eq('id', idUtilisateur).maybeSingle()
       .then(({ data, error }) => {
         if (error) setErreurProfil(`Votre profil n'a pas pu être lu : ${error.message}`)
         else if (!data) setErreurProfil('Profil introuvable pour ce compte. Déconnectez-vous, puis reconnectez-vous.')
         else setProfil(data)
       })
-  }, [session, essai])
+  }, [idUtilisateur, essai])
 
   if (session === undefined) return <Chargement />
   if (!session) {
