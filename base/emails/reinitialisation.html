@@ -1,0 +1,11 @@
+<!-- Modèle d'e-mail « Reset Password » de Supabase (Authentication → Email Templates), en français.
+     {{ .Token }} = le code à taper dans l'application ; {{ .ConfirmationURL }} = le lien qui fait la même chose. -->
+<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0e1a33">
+  <h2 style="color:#0b1f44">RecrutSmart</h2>
+  <p>Bonjour,</p>
+  <p>Vous avez demandé à changer le mot de passe de votre compte RecrutSmart. Voici votre code :</p>
+  <p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#2453d6;text-align:center">{{ .Token }}</p>
+  <p>Tapez ce code dans l'application, ou cliquez sur ce bouton :</p>
+  <p style="text-align:center"><a href="{{ .ConfirmationURL }}" style="background:#2453d6;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Choisir un nouveau mot de passe</a></p>
+  <p style="color:#4a5878;font-size:13px">Ce code est valable une heure. Si vous n'avez rien demandé, ignorez cet e-mail : votre mot de passe ne change pas.</p>
+</div>
