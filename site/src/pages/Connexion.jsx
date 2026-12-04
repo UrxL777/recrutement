@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import Logo from '../composants/Logo'
-import { IconeBouclier, IconeCadeau, IconeCadenas, IconeDocument, IconeEntreprise, IconeFleche, IconeGlobe, IconeLieu, IconeMail, IconePersonne, IconeEtincelle, IconeValider, MainSalut } from '../composants/Icones'
+import { IconeBouclier, IconeCadeau, IconeCadenas, IconeDocument, IconeEntreprise, IconeFleche, IconeGlobe, IconeLieu, IconeMail, IconePersonne, IconeValider, MainSalut } from '../composants/Icones'
 
 const TRADUCTIONS = [
   [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
@@ -67,9 +67,6 @@ function Vitrine() {
       <div className="relative ml-auto flex w-full max-w-xl flex-1 flex-col justify-between gap-6">
         <Logo taille={44} clair slogan />
         <div className="grid gap-3.5">
-          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/12 px-3 py-1 text-xs font-semibold text-or ring-1 ring-white/20 backdrop-blur-sm">
-            <IconeEtincelle taille={14} />Recrutement assisté par l'IA
-          </span>
           <h1 className="text-[27px] font-extrabold leading-tight text-balance md:text-4xl">
             Vous cherchez un emploi&nbsp;? <span className="text-or">Ou le bon talent&nbsp;?</span>
           </h1>

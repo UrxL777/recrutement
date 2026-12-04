@@ -30,7 +30,8 @@ h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
   .diapo, .diapo.visible { transition: none; animation: none; transform: none; }
 }
 
-/* La main qui salue : un petit mouvement, une fois, à l'arrivée sur la page */
-.main-salut { transform-origin: 70% 80%; animation: salut 1.6s ease-in-out 0.3s 1; }
-@keyframes salut { 0%, 100% { transform: rotate(0); } 20%, 60% { transform: rotate(14deg); } 40%, 80% { transform: rotate(-8deg); } }
-@media (prefers-reduced-motion: reduce) { .main-salut { animation: none; } }
+/* La main qui salue : trois saluts à l'arrivée sur la page, puis de nouveau au passage de la souris */
+.main-salut { transform-origin: 65% 85%; animation: salut 0.7s ease-in-out 0.4s 3; }
+.main-salut:hover { animation: salut 0.7s ease-in-out 0s 2; }
+@keyframes salut { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(18deg); } 70% { transform: rotate(-10deg); } }
+@media (prefers-reduced-motion: reduce) { .main-salut, .main-salut:hover { animation: none; } }

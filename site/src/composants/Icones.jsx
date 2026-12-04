@@ -42,25 +42,39 @@ export function TitrePage({ icone, couleur = 'bg-ciel text-principal', titre, ch
   )
 }
 
-// La main qui salue, à côté de « Bonjour » : dessinée en couleur, avec un petit mouvement de salut
-export function MainSalut({ taille = 30 }) {
+// La main qui salue (comme 👋🏾), dessinée : peau brun chocolat, contour plus foncé, petits traits de mouvement.
+// Elle salue à l'arrivée sur la page, puis de nouveau quand la souris passe dessus.
+const PEAU = '#8d5524', CONTOUR = '#4e2a12', PLI = '#6b3d1a'
+function FormeMain(props) {
+  // quatre doigts longs, légèrement écartés en éventail, la paume et le pouce ;
+  // dessinés deux fois (contour épais dessous, peau dessus) pour n'avoir que le contour extérieur
   return (
-    <svg width={taille} height={taille} viewBox="0 0 64 64" aria-hidden="true" className="main-salut inline-block shrink-0 align-[-4px]">
-      {/* les petits traits du mouvement */}
-      <path d="M8 18c-2.5 3-3 7-1.5 10.5M13 14c-3 4-3.5 9-1.8 13" fill="none" stroke="#8fb0ff" strokeWidth="3" strokeLinecap="round" />
-      <path d="M50 6c3.5 1.5 6 4.5 7 8.5" fill="none" stroke="#8fb0ff" strokeWidth="3" strokeLinecap="round" />
-      {/* la main ouverte : quatre doigts, la paume et le pouce, légèrement penchée */}
-      <g transform="rotate(-14 34 36)">
-        <g fill="#f6c453">
-          <rect x="20" y="11" width="8.5" height="27" rx="4.25" />
-          <rect x="29.5" y="6" width="8.5" height="32" rx="4.25" />
-          <rect x="39" y="8" width="8.5" height="30" rx="4.25" />
-          <rect x="48.5" y="15" width="7.5" height="24" rx="3.75" />
-          <rect x="20" y="27" width="36" height="25" rx="11" />
-          <rect x="9" y="30" width="8.5" height="21" rx="4.25" transform="rotate(-38 13 40)" />
-        </g>
-        <path d="M29 30v-8M38.5 30v-9M48 31v-7" stroke="#d99a2b" strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M22 50c3 3.5 8 5 13 5 9 0 17-6 20-14" fill="none" stroke="#d99a2b" strokeWidth="1.6" strokeLinecap="round" opacity=".6" />
+    <g {...props}>
+      <rect x="19.5" y="9" width="8.4" height="30" rx="4.2" transform="rotate(-14 23.7 39)" />
+      <rect x="28.6" y="4" width="8.4" height="35" rx="4.2" transform="rotate(-4 32.8 39)" />
+      <rect x="37.6" y="5.5" width="8.4" height="34" rx="4.2" transform="rotate(6 41.8 39)" />
+      <rect x="46" y="12" width="7.8" height="28" rx="3.9" transform="rotate(16 49.9 40)" />
+      <path d="M20 36h33v6c0 9-6.5 15-16 15h-2c-8.6 0-15-6.2-15-14z" />
+      <rect x="9" y="30" width="8.8" height="22" rx="4.4" transform="rotate(-46 13.4 41)" />
+    </g>
+  )
+}
+export function MainSalut({ taille = 32 }) {
+  return (
+    <svg width={taille} height={taille} viewBox="0 0 64 64" aria-hidden="true" className="main-salut inline-block shrink-0 align-[-5px]">
+      {/* les traits du mouvement */}
+      <g fill="none" stroke="#7aa2f7" strokeWidth="3.2" strokeLinecap="round">
+        <path d="M7.5 22c-2 3.2-2.3 7-.8 10.4" /><path d="M13.5 18c-2.8 4-3 9-1 13" />
+        <path d="M50 5.5c3.4 1.3 6 4 7.2 7.6" /><path d="M48 11.5c2.2.9 3.8 2.6 4.6 4.8" />
+      </g>
+      <g transform="rotate(-10 36 40)">
+        <FormeMain fill={CONTOUR} stroke={CONTOUR} strokeWidth="4" strokeLinejoin="round" />
+        <FormeMain fill={PEAU} />
+        {/* la lumière sur la paume et le bout des doigts */}
+        <path d="M27 49c3.5 3 8.5 4 13 3.4" fill="none" stroke="#b07444" strokeWidth="2.2" strokeLinecap="round" opacity=".8" />
+        <ellipse cx="22" cy="15" rx="1.5" ry="2.8" fill="#b07444" opacity=".75" transform="rotate(-14 22 15)" />
+        <ellipse cx="32" cy="10" rx="1.5" ry="2.8" fill="#b07444" opacity=".75" />
+        <ellipse cx="42.5" cy="11.5" rx="1.5" ry="2.8" fill="#b07444" opacity=".75" transform="rotate(6 42.5 11.5)" />
       </g>
     </svg>
   )
