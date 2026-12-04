@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
+import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES } from '../composants/Onglets'
 import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
@@ -365,10 +366,9 @@ function OffresRecues({ offres, refusees, onRepondu }) {
 
 // ── L'espace candidat : les trois onglets ──
 export default function EspaceCandidat({ profil }) {
-  const [onglet, setOnglet] = useState('cv')
+  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace('cv')   // dans l'adresse : « Retour » marche
   const [contacts, setContacts] = useState([])
   const [nonLus, setNonLus] = useState({})     // contact_id → nombre de messages reçus non lus
-  const [ouverte, setOuverte] = useState(null)
 
   // Les offres reçues et les candidatures, avec le recruteur ; puis les messages non lus
   const charger = useCallback(async () => {
@@ -395,9 +395,8 @@ export default function EspaceCandidat({ profil }) {
 
   function apresReponse(id, reponse) {
     setContacts((liste) => liste.map((c) => (c.id === id ? { ...c, statut: reponse, lu: true } : c)))
-    if (reponse === 'accepte') { setOuverte(id); setOnglet('candidatures') }
+    if (reponse === 'accepte') ouvrirDans('candidatures', id)
   }
-  function allerA(o) { setOnglet(o); setOuverte(null); window.scrollTo({ top: 0 }) }
 
   const conversations = candidatures.map((c, i) => ({
     id: c.id, titre: c.poste, sousTitre: `${entreprise(c)} · ${c.recruteur?.prenom ?? ''} ${c.recruteur?.nom ?? ''}`,
@@ -417,7 +416,7 @@ export default function EspaceCandidat({ profil }) {
       {onglet === 'candidatures' && (
         <div>
           <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-emerald-100 text-emerald-600" titre="Mes candidatures">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</TitrePage>
-          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={setOuverte} onFermer={() => setOuverte(null)}
+          <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
             vide="Aucune candidature pour le moment. Acceptez une offre reçue pour discuter avec le recruteur."
             onMessagesLus={charger}
             offre={(c) => ({ titre: `Offre reçue · ${c.contact.poste}`, texte: c.contact.message, entretien: dateEntretien(c.contact.date_entretien), quand: dateCourte(c.contact.cree_le) })}

@@ -91,7 +91,7 @@ function Pages() {
     return (
       <Routes>
         <Route path="/" element={<Connexion />} />
-        <Route path="*" element={<Navigate to="/" />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     )
   }
@@ -108,7 +108,7 @@ function Pages() {
         <Routes>
           {profil.role === 'candidat' && <Route path="/candidat" element={<EspaceCandidat profil={profil} />} />}
           {profil.role === 'recruteur' && <Route path="/recruteur" element={<EspaceRecruteur profil={profil} />} />}
-          <Route path="*" element={<Navigate to={accueil} />} />
+          <Route path="*" element={<Navigate to={accueil} replace />} />
         </Routes>
       </main>
     </>

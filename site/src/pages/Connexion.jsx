@@ -5,6 +5,7 @@
 //        connexion → (pas de compte) choix du type de compte (candidat ou recruteur) → informations
 //   3. à l'inscription, le rôle, le nom… partent avec le compte : le trigger creer_profil crée le profil
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import Logo from '../composants/Logo'
 import { ouvrirInstallation } from '../composants/BandeauInstallation'
@@ -104,7 +105,10 @@ function CarteRole({ choisi, onChoisir, titre, texte, icone, teinte }) {
 }
 
 export default function Connexion() {
-  const [etape, setEtape] = useState('connexion')   // 'connexion' | 'role' | 'infos' | 'oubli' | 'code'
+  // L'étape est dans l'adresse (/?etape=role…) : « Retour » et « Suivant » du navigateur passent d'une étape à l'autre
+  const [parametres, setParametres] = useSearchParams()
+  const etape = parametres.get('etape') || 'connexion'   // 'connexion' | 'role' | 'infos' | 'oubli' | 'code'
+  const setEtape = (e) => setParametres(e === 'connexion' ? {} : { etape: e })
   const [code, setCode] = useState('')
   const [form, setForm] = useState({ role: 'candidat', prenom: '', nom: '', lieu_residence: '', entreprise: '', site_web: '', email: '', mdp: '' })
   const [lieux, setLieux] = useState([])
