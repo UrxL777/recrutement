@@ -430,3 +430,49 @@ grant execute on function public.marquer_messages_lus(bigint) to authenticated;
 
 -- ─── 3. Le recruteur voit les CV de ses candidats contactés (même s'il les a remplacés depuis) ───
 -- (la règle « Le recruteur lit les CV actifs » suffit pour l'instant : un candidat n'a qu'un CV actif)
+
+-- ════════════════════════════════════════════════════════════════════════
+--  Migration (06/12/2026) : le nom donné à l'inscription arrive toujours dans profils
+-- ════════════════════════════════════════════════════════════════════════
+-- Le problème : on s'inscrit avec une adresse qui a déjà un compte NON CONFIRMÉ (inscription commencée plus tôt).
+-- Supabase ne crée pas de nouveau compte : il remet à jour l'ancien (nouveau nom, nouveau mot de passe) et renvoie
+-- l'e-mail de confirmation. Mais le trigger creer_profil ne joue qu'à la CRÉATION du compte : profils gardait l'ancien nom.
+-- La correction : quand les informations d'inscription changent sur un compte pas encore confirmé, profils suit.
+-- Relançable sans risque.
+
+create or replace function public.maj_profil_inscription()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  infos jsonb := new.raw_user_meta_data;
+begin
+  if old.email_confirmed_at is null and infos ? 'nom' and infos ? 'prenom' then
+    update public.profils set
+      role           = coalesce(infos->>'role', role),
+      nom            = trim(infos->>'nom'),
+      prenom         = trim(infos->>'prenom'),
+      lieu_residence = coalesce(trim(infos->>'lieu_residence'), lieu_residence),
+      entreprise     = nullif(trim(infos->>'entreprise'), ''),
+      site_web       = nullif(trim(infos->>'site_web'), '')
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trigger_maj_profil_inscription on auth.users;
+create trigger trigger_maj_profil_inscription
+  after update of raw_user_meta_data on auth.users
+  for each row execute function public.maj_profil_inscription();
+
+-- Réparer les comptes déjà touchés : le nom et le prénom reprennent ceux de la dernière inscription
+update public.profils p set
+  nom    = trim(u.raw_user_meta_data->>'nom'),
+  prenom = trim(u.raw_user_meta_data->>'prenom')
+from auth.users u
+where u.id = p.id
+  and u.raw_user_meta_data ? 'nom' and u.raw_user_meta_data ? 'prenom'
+  and (p.nom is distinct from trim(u.raw_user_meta_data->>'nom') or p.prenom is distinct from trim(u.raw_user_meta_data->>'prenom'));
