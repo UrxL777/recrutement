@@ -430,3 +430,42 @@ grant execute on function public.marquer_messages_lus(bigint) to authenticated;
 
 -- ─── 3. Le recruteur voit les CV de ses candidats contactés (même s'il les a remplacés depuis) ───
 -- (la règle « Le recruteur lit les CV actifs » suffit pour l'instant : un candidat n'a qu'un CV actif)
+
+
+
+-- ════════════════════════════════════════════════════════════════
+--  Migration (05/12/2026) : le nom donné à l'inscription arrive toujours dans profils
+--  (on peut la relancer sans risque)
+-- ════════════════════════════════════════════════════════════════
+-- Le problème : on s'inscrit avec une adresse qui a déjà un compte NON CONFIRMÉ (inscription commencée plus tôt).
+-- Supabase ne crée pas de nouveau compte : il remet à jour l'ancien (nouveau nom, nouveau mot de passe) et renvoie
+-- l'e-mail de confirmation. Mais le trigger creer_profil ne joue qu'à la CRÉATION du compte : profils gardait l'ancien nom.
+-- La correction : quand les informations d'inscription changent sur un compte pas encore confirmé, profils suit.
+
+create or replace function public.maj_profil_inscription()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  infos jsonb := new.raw_user_meta_data;
+begin
+  if old.email_confirmed_at is null and infos ? 'nom' and infos ? 'prenom' then
+    update public.profils set
+      role           = coalesce(infos->>'role', role),
+      nom            = trim(infos->>'nom'),
+      prenom         = trim(infos->>'prenom'),
+      lieu_residence = coalesce(trim(infos->>'lieu_residence'), lieu_residence),
+      entreprise     = nullif(trim(infos->>'entreprise'), ''),
+      site_web       = nullif(trim(infos->>'site_web'), '')
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trigger_maj_profil_inscription on auth.users;
+create trigger trigger_maj_profil_inscription
+  after update of raw_user_meta_data on auth.users
+  for each row execute function public.maj_profil_inscription();
