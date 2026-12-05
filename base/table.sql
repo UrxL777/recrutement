@@ -432,7 +432,7 @@ grant execute on function public.marquer_messages_lus(bigint) to authenticated;
 -- (la règle « Le recruteur lit les CV actifs » suffit pour l'instant : un candidat n'a qu'un CV actif)
 
 -- ════════════════════════════════════════════════════════════════════════
---  Migration (06/12/2026) : le nom donné à l'inscription arrive toujours dans profils
+--  Migration (05/12/2026) : le nom donné à l'inscription arrive toujours dans profils
 -- ════════════════════════════════════════════════════════════════════════
 -- Le problème : on s'inscrit avec une adresse qui a déjà un compte NON CONFIRMÉ (inscription commencée plus tôt).
 -- Supabase ne crée pas de nouveau compte : il remet à jour l'ancien (nouveau nom, nouveau mot de passe) et renvoie
