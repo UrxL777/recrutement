@@ -174,6 +174,9 @@ export default function Connexion() {
       },
     })
     if (error) setErreur(traduire(error.message))
+    // Adresse déjà utilisée : quand la confirmation par e-mail est activée, Supabase ne renvoie pas d'erreur
+    // (pour ne pas révéler qui est inscrit) mais un compte sans « identité ». Aucun compte n'a été créé : on le dit.
+    else if (data.user && data.user.identities?.length === 0) setErreur('Un compte existe déjà avec cette adresse e-mail. Connectez-vous, ou utilisez une autre adresse.')
     else if (!data.session) { aller('connexion'); setInfo('Compte créé ! Confirmez votre adresse e-mail (lien reçu par e-mail), puis connectez-vous.') }
     setChargement(false)
   }
