@@ -69,7 +69,7 @@ Réponds uniquement en JSON :
 
 MOTIF_LIEN = re.compile(
     r"(?:https?://|www\.)[^\s,;()<>\"'|]+"
-    r"|(?<![@\w.])(?:[\w-]+\.)+(?:com|net|org|io|dev|app|ci|fr|me|site|tech|info)(?:/[^\s,;()<>\"'|]*)?",
+    r"|(?<![@\w.\-/])(?:[\w-]+\.)+(?:com|net|org|io|dev|app|ci|fr|me|site|tech|info)(?:/[^\s,;()<>\"'|]*)?",
     re.IGNORECASE,
 )
 MOTIF_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -84,6 +84,8 @@ def liens_du_cv(texte: str) -> list:
     """Les liens écrits dans le CV (trouvés par Python, jamais inventés), avec leur type."""
     liens, vus = [], set()
     # les adresses e-mail sont retirées d'abord : « junior.kra.dev@gmail.com » n'est pas le site « junior.kra.dev »
+    # une adresse coupée en fin de ligne (« prisca-assi- » puis « architecte.com ») est recollée
+    texte = re.sub(r"(\w)-\s*\n\s*(?=[\w-]+\.)", r"\1-", texte)
     for brut in MOTIF_LIEN.findall(MOTIF_EMAIL.sub(" ", texte)):
         url = brut.rstrip(".,;:!?")
         cle = re.sub(r"^(https?://)?(www\.)?", "", url.lower()).rstrip("/")

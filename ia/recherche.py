@@ -321,6 +321,11 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
         points = sum(POINTS[d["statut"]] for d in detail)
         if points == 0:
             continue
+        # Un métier est demandé : le candidat doit l'avoir (au moins en partie). Sinon, un avocat qui parle anglais
+        # sortirait pour « data engineer qui parle anglais » : le recruteur veut d'abord le métier qu'il cherche.
+        if any(c["type"] == "metier" for c in criteres) and all(
+                d["statut"] == "absent" for d, c in zip(detail, criteres) if c["type"] == "metier"):
+            continue
         fiche, profil = cand["fiche"], cand["profil"]
         resultats.append({
             "cv_id": cv_id,
