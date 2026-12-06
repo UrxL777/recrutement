@@ -1,0 +1,48 @@
+Abdoul Karim
+BAMBA
+Senior Data Engineer
+INFOS
+Born on 12/02/1990
++225 07 12 12 12 12
+karim.bamba.data@gmail.com ·
+github.com/kbamba ·
+linkedin.com/in/karim-bamba
+Plateau
+LANGUES
+French: native
+English: fluent (C1)
+PERSONNALITÉ
+Leadership
+Problem solving
+PASSIONS
+Basketball
+Chess
+Data engineer with 8+ years building data pipelines for banks and telcos. (CV written in English.)
+EXPÉRIENCES
+FORMATIONS
+CERTIFICATIONS
+Google Professional Data Engineer 2022
+Google Cloud
+AWS Certified Solutions Architect 2020
+Amazon Web Services
+PROJETS
+Open-source: ivoire-geo
+Python library for Ivorian administrative boundaries (300 stars on GitHub)
+COMPÉTENCES CLÉS
+Python — Spark — Airflow — Kafka — SQL — dbt — Docker
+BON À SAVOIR
+Muslim.
+Vegetarian.
+Available in 1 month.
+Senior Data Engineer
+Ecobank Group, Plateau
+Built Airflow + Spark pipelines (5 TB/day)
+Led a team of 4 engineers
+Sept 2021 – Present
+Data Engineer
+MTN Côte d'Ivoire
+Kafka streaming, PostgreSQL, dbt
+Jan 2016 – Aug 2021
+MSc Computer Science
+Université Félix Houphouët-Boigny
+2013 – 2015
