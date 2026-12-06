@@ -236,6 +236,14 @@ def _liste_de_dicts(valeur, cle: str) -> list:
     return [v for v in valeur or [] if isinstance(v, dict)] if isinstance(valeur, list) else []
 
 
+# Pour l'étape « métier d'abord » : l'IA ne voit qu'un résumé, elle ne doit écarter que les métiers différents
+CONSIGNE_CARTE = """
+ATTENTION : ici tu ne reçois pas le CV entier, seulement un résumé (le métier, les postes, les diplômes).
+Ne réponds "absent" que si le métier est clairement différent de celui demandé.
+Si le métier correspond mais qu'une précision demandée n'apparaît pas dans ce résumé (une habilitation, un niveau,
+une spécialité…), réponds "partiel" : le CV entier sera lu ensuite."""
+
+
 def carte_metier(candidat: dict) -> str:
     """Le métier d'un candidat en quelques lignes, tirées de sa fiche : titre, postes occupés, diplômes."""
     fiche = candidat["fiche"]
@@ -250,7 +258,7 @@ def carte_metier(candidat: dict) -> str:
 
 
 def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=lambda c: c["texte_complet"],
-                    par_appel: int = CANDIDATS_PAR_APPEL) -> dict:
+                    par_appel: int = CANDIDATS_PAR_APPEL, consigne: str = "") -> dict:
     """
     L'IA vérifie les critères « texte » sur les candidats choisis, en lisant leur CV entier
     (ou, pour le métier, leur carte : texte_de choisit ce qui est lu).
@@ -265,7 +273,7 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=lamb
         entree = {"criteres": noms, "candidats": [
             {"cv_id": c["cv_id"], "cv": texte_de(c)[:LONGUEUR_MAX_CV]} for c in groupe]}
         try:
-            reponse = demander_ia([{"role": "system", "content": PROMPT_VERIFICATION},
+            reponse = demander_ia([{"role": "system", "content": PROMPT_VERIFICATION + consigne},
                                    {"role": "user", "content": json.dumps(entree, ensure_ascii=False)}])
         except Exception as erreur:      # une réponse ratée ne fait pas échouer toute la recherche
             print(f"[RECHERCHE] vérification ratée pour {len(groupe)} candidat(s) : {str(erreur)[:120]}")
@@ -313,7 +321,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
     verdicts_metier = {}
     if metiers:
         verdicts_metier, rates = verifier_par_ia(metiers, list(par_id.values()), demander_ia,
-                                                 texte_de=carte_metier, par_appel=CARTES_PAR_APPEL)
+                                                 texte_de=carte_metier, par_appel=CARTES_PAR_APPEL, consigne=CONSIGNE_CARTE)
         non_verifies += rates
         par_id = {cv_id: cand for cv_id, cand in par_id.items()
                   if any(verdicts_metier.get(cv_id, {}).get(m["critere"], {}).get("statut", "absent") != "absent"
