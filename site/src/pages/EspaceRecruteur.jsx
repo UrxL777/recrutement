@@ -11,10 +11,15 @@ import { dureeLisible } from './EspaceCandidat'
 import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
-import { IconeAffiner, IconeBulle, IconeEnvoyer, IconeLoupe, IconeOeil, IconeRecommencer, MainSalut, TitrePage } from '../composants/Icones'
+import { IconeAffiner, IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 
 const CLE = 'recherche_recrutsmart'
-const ICONES = { trouve: '✅', partiel: '🟡', absent: '⬜' }
+// Chaque critère : une pastille dessinée (pas d'emoji) — trouvé (vert), en partie (or), absent (gris)
+const CRITERE = {
+  trouve: { classes: 'bg-emerald-100 text-emerald-700', icone: <IconeValider taille={12} />, texte: 'trouvé' },
+  partiel: { classes: 'bg-amber-100 text-amber-700', icone: <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>, texte: 'en partie' },
+  absent: { classes: 'bg-slate-100 text-slate-400', icone: <IconeCroix taille={12} />, texte: 'absent' },
+}
 const champ = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
 const bouton = 'inline-flex items-center gap-2 rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50'
 const boutonClair = 'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium hover:border-blue-200 hover:bg-ciel-pale'
@@ -105,10 +110,13 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
 
       <ul className="mt-4 space-y-1.5 text-sm">
         {r.criteres.map((c) => (
-          <li key={c.critere}>
-            <span className="mr-1">{ICONES[c.statut]}</span>
+          <li key={c.critere} className="flex items-start gap-2">
+            <span className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ${(CRITERE[c.statut] || CRITERE.absent).classes}`}
+              title={(CRITERE[c.statut] || CRITERE.absent).texte} aria-label={(CRITERE[c.statut] || CRITERE.absent).texte}>{(CRITERE[c.statut] || CRITERE.absent).icone}</span>
+            <span>
             <span className="font-medium">{c.critere}</span>
             <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »` : 'non mentionné dans le CV'}</span>
+            </span>
           </li>
         ))}
       </ul>

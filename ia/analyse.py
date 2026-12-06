@@ -83,7 +83,8 @@ def _chiffres(texte: str) -> str:
 def liens_du_cv(texte: str) -> list:
     """Les liens écrits dans le CV (trouvés par Python, jamais inventés), avec leur type."""
     liens, vus = [], set()
-    for brut in MOTIF_LIEN.findall(texte):
+    # les adresses e-mail sont retirées d'abord : « junior.kra.dev@gmail.com » n'est pas le site « junior.kra.dev »
+    for brut in MOTIF_LIEN.findall(MOTIF_EMAIL.sub(" ", texte)):
         url = brut.rstrip(".,;:!?")
         cle = re.sub(r"^(https?://)?(www\.)?", "", url.lower()).rstrip("/")
         if cle in vus:
