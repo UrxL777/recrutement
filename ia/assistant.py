@@ -3,7 +3,7 @@ RecrutSmart : l'assistant (l'agent avec qui on discute), à côté de la recherc
 
 La démarche :
   1. une conversation par sujet, gardée en base (tables conversations_assistant et messages_assistant) ;
-     elle disparaît 7 jours après son dernier message, ou quand l'utilisateur la supprime
+     elle disparaît 30 jours après son dernier message, ou quand l'utilisateur la supprime
   2. le contexte dépend de qui parle :
        - recruteur : comment la recherche fonctionne (pour l'aider à bien formuler sa demande)
                      + sa dernière recherche et ses résultats (pour répondre sur ces candidats)
@@ -18,7 +18,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 NOM_ASSISTANT = "Kouassi"        # nom provisoire : le nom définitif sera choisi plus tard
-DUREE_CONVERSATION = timedelta(days=7)
+DUREE_CONVERSATION = timedelta(days=30)
 NB_MESSAGES_MEMOIRE = 10         # les derniers messages relus pour répondre
 LONGUEUR_MAX_CV = 6000
 
@@ -163,7 +163,7 @@ def contexte_candidat(supabase, candidat_id: str, brouillon: str | None) -> str:
 
 
 def effacer_anciennes(supabase) -> None:
-    """Les conversations sans message depuis 7 jours disparaissent (leurs messages avec elles)."""
+    """Les conversations sans message depuis 30 jours disparaissent (leurs messages avec elles)."""
     limite = (datetime.now(timezone.utc) - DUREE_CONVERSATION).isoformat()
     try:
         supabase.table("conversations_assistant").delete().lt("mis_a_jour_le", limite).execute()
@@ -184,7 +184,7 @@ def repondre(supabase, profil: dict, conversation_id: int | None, message: str, 
         conv = supabase.table("conversations_assistant").select("id, titre").eq("id", conversation_id) \
             .eq("utilisateur_id", profil["id"]).limit(1).execute().data
         if not conv:
-            raise LookupError("Cette conversation n'existe plus (elle a peut-être été effacée après 7 jours).")
+            raise LookupError("Cette conversation n'existe plus (elle a peut-être été effacée après 30 jours).")
         titre = conv[0]["titre"]
     else:
         titre = re.sub(r"\s+", " ", message).strip()[:60] or "Nouvelle conversation"

@@ -4,7 +4,7 @@
 //     assistant=liste (mes conversations), assistant=nouvelle, assistant=12 (une conversation).
 //     « Retour » du navigateur ferme le panneau ou revient à l'écran précédent, sans sortir de l'application.
 //   - les conversations sont gardées en base (lues ici avec Supabase, chacun ne voit que les siennes) ;
-//     elles disparaissent 7 jours après leur dernier message, ou quand on les supprime
+//     elles disparaissent 30 jours après leur dernier message, ou quand on les supprime
 //   - un message part au serveur (/assistant), qui l'enregistre, fait répondre l'agent et enregistre sa réponse
 //   - candidat : le CV déposé mais pas encore publié (gardé par le navigateur) est envoyé avec la question,
 //     pour que l'agent le lise aussi
@@ -90,7 +90,7 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
     supabase.from('messages_assistant').select('id, role, contenu, cree_le').eq('conversation_id', conversationId)
       .order('cree_le').then(({ data }) => {
         if (annule) return
-        if (!data?.length) { allerVers('liste', true); return }   // effacée (7 jours) ou supprimée
+        if (!data?.length) { allerVers('liste', true); return }   // effacée (30 jours) ou supprimée
         setMessages(data)
       })
     return () => { annule = true }
@@ -152,7 +152,7 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
         </header>
 
         {ecran === 'liste' ? (
-          // Mes conversations : les plus récentes en haut ; chacune disparaît 7 jours après son dernier message
+          // Mes conversations : les plus récentes en haut ; chacune disparaît 30 jours après son dernier message
           <div className="flex-1 overflow-y-auto p-3">
             <button type="button" onClick={() => allerVers('nouvelle')}
               className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-principal px-4 py-2.5 text-sm font-semibold text-white hover:bg-principal-fonce">
@@ -172,7 +172,7 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
                 </li>
               ))}
             </ul>
-            <p className="mt-4 px-2 text-center text-xs text-slate-400">Les conversations s'effacent 7 jours après leur dernier message.</p>
+            <p className="mt-4 px-2 text-center text-xs text-slate-400">Les conversations s'effacent 30 jours après leur dernier message.</p>
           </div>
         ) : (
           <>

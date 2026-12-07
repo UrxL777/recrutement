@@ -7,7 +7,7 @@ RecrutSmart : le service IA (FastAPI), le chef d'orchestre
     /publier-cv   le candidat a cliqué sur « Publier mon CV » : tout est enregistré (analyse.py)
     /rechercher   la recherche des recruteurs, avec l'agent qui affine (recherche.py) ;
                   la réponse arrive en direct : chaque étape au moment où elle commence, puis le résultat
-    /assistant    la discussion avec l'assistant (recruteur ou candidat), gardée 7 jours (assistant.py)
+    /assistant    la discussion avec l'assistant (recruteur ou candidat), gardée 30 jours (assistant.py)
 """
 import json
 import os
