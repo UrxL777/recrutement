@@ -9,7 +9,7 @@
 //   - useId : chaque sablier a ses propres identifiants de dégradés et de découpes
 import { useId } from 'react'
 
-const CYCLE = '6s'   // le temps que le sable met à couler, retournement compris
+const CYCLE = '14s'  // le sable coule lentement (environ 12 s), puis le sablier se retourne doucement (2 s)
 
 export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }) {
   const id = useId().replace(/:/g, '')
@@ -41,16 +41,16 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
             <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-sable)`} />
             <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-grainsA)`} />
             <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-grainsB)`} />
-            <animateTransform attributeName="transform" type="translate" values="0 0;0 38;0 38" keyTimes="0;.86;1" dur={CYCLE} repeatCount="indefinite" />
+            <animateTransform attributeName="transform" type="translate" values="0 0;0 38;0 38" keyTimes="0;.84;1" dur={CYCLE} repeatCount="indefinite" />
           </g>
         </g>
         {/* le filet de grains qui tombe */}
         <g fill="#d9a646">
           <rect x="59.2" y="79" width="1.6" height="58" opacity=".55">
-            <animate attributeName="opacity" values=".55;.55;0;0" keyTimes="0;.85;.86;1" dur={CYCLE} repeatCount="indefinite" />
+            <animate attributeName="opacity" values=".55;.55;0;0" keyTimes="0;.83;.84;1" dur={CYCLE} repeatCount="indefinite" />
           </rect>
           <g>
-            <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.85;.86;1" dur={CYCLE} repeatCount="indefinite" />
+            <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.83;.84;1" dur={CYCLE} repeatCount="indefinite" />
             <circle cx="60" r="1"><animate attributeName="cy" values="80;136" dur=".55s" repeatCount="indefinite" /></circle>
             <circle cx="59.4" r=".8"><animate attributeName="cy" values="80;136" dur=".55s" begin=".14s" repeatCount="indefinite" /></circle>
             <circle cx="60.6" r=".9"><animate attributeName="cy" values="80;136" dur=".55s" begin=".28s" repeatCount="indefinite" /></circle>
@@ -63,7 +63,7 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
             <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-sable)`} />
             <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-grainsA)`} />
             <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-grainsB)`} />
-            <animateTransform attributeName="transform" type="translate" values="0 40;0 0;0 0" keyTimes="0;.86;1" dur={CYCLE} repeatCount="indefinite" />
+            <animateTransform attributeName="transform" type="translate" values="0 40;0 0;0 0" keyTimes="0;.84;1" dur={CYCLE} repeatCount="indefinite" />
           </g>
         </g>
       </g>
@@ -74,7 +74,7 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
       <path d="M35 128 C31 116 36 104 46 96" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" opacity=".7" />
       <path d="M84 34 C88 46 84 56 76 64" fill="none" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" opacity=".5" />
       {/* à la fin, il se retourne */}
-      <animateTransform attributeName="transform" type="rotate" values="0 60 80;0 60 80;180 60 80" keyTimes="0;.9;1" dur={CYCLE} repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" values="0 60 80;0 60 80;180 60 80" keyTimes="0;.86;1" calcMode="spline" keySplines="0 0 1 1;.45 0 .55 1" dur={CYCLE} repeatCount="indefinite" />
     </g>
   </svg>
       <h2 className="mt-4 text-lg font-bold text-marine">{titre}</h2>
