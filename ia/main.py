@@ -249,7 +249,7 @@ def rechercher(demande: DemandeRecherche, authorization: str | None = Header(def
 
 @app.post("/assistant")
 def parler_a_l_assistant(demande: DemandeAssistant, authorization: str | None = Header(default=None)):
-    """Un message à l'assistant : il répond selon que l'on est recruteur ou candidat ; tout est gardé 7 jours."""
+    """Un message à l'assistant : il répond selon que l'on est recruteur ou candidat ; tout est gardé 30 jours."""
     utilisateur_id = utilisateur_connecte(authorization)
     profil = supabase.table("profils").select("id, role, prenom, nom").eq("id", utilisateur_id).maybe_single().execute()
     if not profil or not profil.data:
