@@ -59,6 +59,7 @@ Pour chaque candidat, tu reçois le texte de son CV. Pour chaque critère, répo
 - "statut" : "trouve" si le CV dit ce que le critère demande, même avec une nuance (« un peu », « parfois ») ; "partiel" seulement pour un niveau plus faible que demandé (une langue en notions quand on demande « courant ») ou une information qui le laisse supposer sans le dire ; "absent" si le CV n'en parle pas, dit le contraire, ou parle d'autre chose ;
 Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
+Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Une phrase générale n'est qu'une supposition : « je mange de tout » pour « mange des omelettes », « sportif » pour « joue au football » : "partiel". Une phrase qui cite exactement le critère, même dans une autre partie du CV (« j'aime cuisiner des omelettes » dans les loisirs), est "trouve" : lis tout le CV, loisirs et informations personnelles compris.
 Le masculin et le féminin, le singulier et le pluriel d'un même mot comptent pareil : « Végétalien » répond à « végétalienne », « infirmier » à « infirmière ».
@@ -276,6 +277,15 @@ def _liste(noms: list) -> str:
     return ", ".join(f"« {n} »" for n in noms)
 
 
+def avec_rubrique(preuve: str, texte: str) -> str:
+    """« Python » trouvé dans la ligne « Compétences : … » du résumé devient « Compétences : Python » (plus clair)."""
+    for ligne in texte.split("\n"):
+        rubrique, _, contenu = ligne.partition(" : ")
+        if contenu and normaliser(preuve) in normaliser(contenu) and not normaliser(preuve).startswith(normaliser(rubrique)):
+            return f"{rubrique} : {preuve}"
+    return preuve
+
+
 def fiche_resume(candidat: dict) -> str:
     """Le résumé du CV que lit l'IA : la fiche (déjà extraite à l'analyse), en quelques lignes, au lieu du CV complet."""
     fiche = candidat["fiche"] or {}
@@ -366,6 +376,8 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 if statut != "absent" and (not preuve or normaliser(preuve) not in textes_cv[cv_id]):
                     statut, preuve = ("partiel" if statut == "trouve" else "absent"), None
+                elif preuve and texte_de is fiche_resume:
+                    preuve = avec_rubrique(preuve, texte_de(next(c for c in groupe if c["cv_id"] == cv_id)))
                 resultats.setdefault(cv_id, {})[v["critere"]] = {"statut": statut, "preuve": preuve}
         # Un candidat oublié par l'IA dans sa réponse lui est redemandé une fois
         oublies = [c for c in groupe if c["cv_id"] not in resultats]
