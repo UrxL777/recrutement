@@ -119,7 +119,7 @@ class DemandePublication(BaseModel):
 
 
 class DemandeRecherche(BaseModel):
-    messages: list[str]     # la demande du recruteur, puis ses précisions successives
+    texte: str              # ce que le recruteur a tapé dans la barre de recherche
 
 
 @app.get("/sante")
@@ -170,11 +170,22 @@ def publier_cv(demande: DemandePublication, authorization: str | None = Header(d
     return {"fiche": analyse.publier_cv(demande.cv_id, candidat_id, demande.fiche, supabase)}
 
 
+def message_echec(erreur: Exception) -> str:
+    """Le message du recruteur, selon la vraie cause : quota de l'IA, demande refusée par l'IA, ou autre panne."""
+    texte = str(erreur).lower()
+    if any(m in texte for m in ("429", "413", "503", "rate limit", "over capacity", "quota")):
+        return "Le service d'IA est saturé (trop de demandes en peu de temps). Réessayez dans une minute."
+    if isinstance(erreur, json.JSONDecodeError) or any(m in texte for m in ("validate json", "content_filter", "content policy", "usage policy", "safety")):
+        return ("L'IA n'a pas pu traiter cette demande. Reformulez-la avec des critères liés au poste "
+                "(métier, compétences, expérience, lieu, langues…).")
+    return "Le serveur a rencontré un problème pendant la recherche. Réessayez."
+
+
 @app.post("/rechercher")
 def rechercher(demande: DemandeRecherche, authorization: str | None = Header(default=None)):
     """
     La recherche d'un recruteur, en langage naturel.
-    Le site envoie la demande et les précisions (la conversation avec l'agent, gardée dans le navigateur).
+    Le site envoie ce que le recruteur a tapé ; la recherche est enregistrée dans l'historique (table recherches).
     La réponse arrive en direct, une ligne JSON à la fois :
       {"etape": "..."} au début de chaque étape, puis {"resultat": {...}} à la fin (ou {"erreur": "..."}).
     """
@@ -182,18 +193,18 @@ def rechercher(demande: DemandeRecherche, authorization: str | None = Header(def
     profil = supabase.table("profils").select("role").eq("id", recruteur_id).maybe_single().execute()
     if not profil or not profil.data or profil.data["role"] != "recruteur":
         raise HTTPException(status_code=403, detail="La recherche est réservée aux recruteurs.")
-    messages = [m.strip()[:500] for m in demande.messages if m.strip()][-10:]
-    if not messages:
+    texte = demande.texte.strip()[:500]
+    if not texte:
         raise HTTPException(status_code=422, detail="Écrivez ce que vous recherchez.")
     file = queue.Queue()
 
     def travail():
         _fil.signaler = lambda texte: file.put({"etape": texte})
         try:
-            file.put({"resultat": recherche.rechercher(messages, supabase, demander_ia, _signaler)})
+            file.put({"resultat": recherche.rechercher_avec_historique(texte, recruteur_id, supabase, demander_ia, _signaler)})
         except Exception as erreur:
             print(f"[RECHERCHE] échec : {erreur}")
-            file.put({"erreur": "La recherche a échoué (service d'IA indisponible). Réessayez dans une minute."})
+            file.put({"erreur": message_echec(erreur)})
         finally:
             file.put(None)      # la fin du compte rendu
 
