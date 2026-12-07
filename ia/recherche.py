@@ -3,16 +3,20 @@ RecrutSmart : la recherche des recruteurs, en langage naturel.
 
 La démarche :
   1. l'IA découpe la demande du recruteur (et ses précisions, s'il affine avec l'agent) en critères
-  2. LE MÉTIER D'ABORD : s'il est demandé, l'IA le vérifie sur la carte de chaque candidat (son métier, ses postes,
-     ses diplômes : quelques lignes tirées de la fiche, tous les candidats en un ou deux appels).
+  2. LE MÉTIER D'ABORD : s'il est demandé, la recherche par le sens (sans IA, sans token) compare le métier demandé
+     à la carte de chaque candidat (son métier, ses postes, ses diplômes : quelques lignes tirées de la fiche)
+     et garde les plus proches ; l'IA ne vérifie que ces cartes-là.
      Seuls ceux qui ont le métier passent à la suite : les autres critères ne sont regardés que pour eux.
   3. Python vérifie ce qui se calcule : les années d'expérience, l'âge, le lieu de résidence
   4. pour tout le reste (compétence, langue, loisir…) :
        - la recherche par le sens (pgvector) trouve les passages de CV les plus proches de chaque critère
        - les candidats les plus prometteurs sont choisis : passages proches + mots de la demande écrits dans le CV
-       - l'IA relit le CV entier de ces candidats (le métier aussi, relu en entier) et répond pour chaque critère :
-         trouvé, en partie ou non mentionné, avec la phrase exacte du CV comme preuve
-       - Python vérifie que la preuve est bien écrite dans le CV
+       - l'IA lit le RÉSUMÉ du CV de ces candidats (la fiche : métier, postes, compétences, diplômes, certifications,
+         langues, qualités, loisirs… pas le CV complet, bien plus long) et répond pour chaque critère :
+         trouvé, en partie ou non mentionné, avec la phrase exacte comme preuve
+       - ce que le résumé ne montre pas, l'IA le cherche ensuite dans le reste du CV : seulement les passages
+         trouvés par le RAG pour ce candidat (le CV complet seulement s'il n'y en a aucun)
+       - Python vérifie que la preuve est bien écrite dans le texte lu
   5. Python calcule le score : trouvé = 1, en partie = 0,5, non mentionné = 0 (tous les critères comptent pareil)
 Pendant ce temps, chaque étape est annoncée au moment où elle commence (signaler) : le site l'affiche
 sous le sablier, comme un compte rendu en direct.
@@ -29,8 +33,9 @@ from datetime import date, datetime
 from analyse import calculer_embeddings
 
 NB_PASSAGES_PAR_CRITERE = 40   # passages proches demandés à la base, pour chaque critère
-NB_CANDIDATS_VERIFIES = 40     # l'IA lit en entier le CV des candidats les plus prometteurs
-LONGUEUR_MAX_CV = 4000         # caractères du CV envoyés à l'IA pour chaque candidat vérifié
+NB_CANDIDATS_VERIFIES = 40     # l'IA lit le résumé du CV des candidats les plus prometteurs
+NB_CARTES_VERIFIEES = 60       # cartes « métier » les plus proches (choisies sans IA) que l'IA vérifie
+LONGUEUR_MAX_CV = 3000         # caractères du résumé envoyés à l'IA pour chaque candidat vérifié
 CANDIDATS_PAR_APPEL = 5        # candidats vérifiés en un seul appel à l'IA
 CARTES_PAR_APPEL = 30          # cartes « métier » (quelques lignes chacune) vérifiées en un seul appel
 NB_RESULTATS = 20
@@ -271,11 +276,52 @@ def _liste(noms: list) -> str:
     return ", ".join(f"« {n} »" for n in noms)
 
 
-def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=lambda c: c["texte_complet"],
+def fiche_resume(candidat: dict) -> str:
+    """Le résumé du CV que lit l'IA : la fiche (déjà extraite à l'analyse), en quelques lignes, au lieu du CV complet."""
+    fiche = candidat["fiche"] or {}
+
+    def objets(cle, *champs):
+        for o in fiche.get(cle) or []:
+            if isinstance(o, dict):
+                morceaux = [str(o[c]) for c in champs if o.get(c)]
+                if morceaux:
+                    yield ", ".join(morceaux)
+    lignes = [f"Métier : {fiche.get('titre') or 'non précisé'}"]
+    lignes += [f"Poste : {t}" for t in objets("experiences", "poste", "entreprise", "periode")]
+    if fiche.get("competences"):
+        lignes.append("Compétences : " + ", ".join(str(c) for c in fiche["competences"]))
+    lignes += [f"Formation : {t}" for t in objets("formations", "intitule", "etablissement", "periode")]
+    lignes += [f"Certification : {t}" for t in objets("certifications", "intitule", "organisme", "periode")]
+    lignes += [f"Projet : {t}" for t in objets("projets", "titre", "description")]
+    lignes += [f"Langue : {t}" for t in objets("langues", "langue", "niveau")]
+    lignes += [f"{r['titre']} : {r['contenu']}" for r in fiche.get("autres_informations") or []
+               if isinstance(r, dict) and r.get("titre") and r.get("contenu")]
+    # Une fiche vide (analyse ratée) : le début du CV, à défaut
+    return "\n".join(lignes) if len(lignes) > 1 else (candidat.get("texte_complet") or "")[:LONGUEUR_MAX_CV]
+
+
+def plus_proches_du_metier(metiers: list, candidats: list, nombre: int) -> list:
+    """
+    La présélection du métier, sans IA (aucun token) : le sens du métier demandé est comparé à la carte
+    de chaque candidat (calcul local), et les « nombre » cartes les plus proches sont gardées.
+    """
+    if len(candidats) <= nombre:
+        return candidats
+    vecteurs = calculer_embeddings([m["critere"] for m in metiers] + [carte_metier(c) for c in candidats])
+    demandes, cartes = vecteurs[:len(metiers)], vecteurs[len(metiers):]
+
+    def proximite(a, b):
+        return sum(x * y for x, y in zip(a, b)) / ((sum(x * x for x in a) ** 0.5) * (sum(y * y for y in b) ** 0.5) or 1)
+    notes = [max(proximite(d, carte) for d in demandes) for carte in cartes]
+    ordre = sorted(range(len(candidats)), key=lambda i: -notes[i])
+    return [candidats[i] for i in ordre[:nombre]]
+
+
+def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fiche_resume,
                     par_appel: int = CANDIDATS_PAR_APPEL, consigne: str = "",
                     signaler=_rien, annonce: str = "") -> dict:
     """
-    L'IA vérifie les critères « texte » sur les candidats choisis, en lisant leur CV entier
+    L'IA vérifie les critères « texte » sur les candidats choisis, en lisant le résumé de leur CV
     (ou, pour le métier, leur carte : texte_de choisit ce qui est lu).
     Rend ({cv_id: {critère: {statut, preuve}}}, nombre de candidats non vérifiés). Une preuve absente du CV est retirée.
     """
@@ -341,14 +387,19 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
     textes = [c for c in criteres if c["type"] == "texte"]
     non_verifies = 0
 
-    # 1. Le métier d'abord, sur la carte de chaque candidat (peu de texte : tous en un ou deux appels).
-    #    Seuls les candidats qui ont le métier (au moins en partie) restent : le reste n'est regardé que pour eux.
+    # 1. Le métier d'abord. La recherche par le sens (sans token) garde les cartes les plus proches du métier demandé,
+    #    puis l'IA ne vérifie que celles-là. Seuls les candidats qui ont le métier (au moins en partie) restent.
     verdicts_metier = {}
     if metiers:
+        proches = list(par_id.values())
+        if len(proches) > NB_CARTES_VERIFIEES:
+            signaler(f"Je cherche, parmi {len(proches)} candidats, les {NB_CARTES_VERIFIEES} métiers les plus proches "
+                     f"de {_liste([m['critere'] for m in metiers])}")
+            proches = plus_proches_du_metier(metiers, proches, NB_CARTES_VERIFIEES)
         verdicts_metier, rates = verifier_par_ia(
-            metiers, list(par_id.values()), demander_ia, texte_de=carte_metier, par_appel=CARTES_PAR_APPEL,
+            metiers, proches, demander_ia, texte_de=carte_metier, par_appel=CARTES_PAR_APPEL,
             consigne=CONSIGNE_CARTE, signaler=signaler,
-            annonce=f"Je vérifie le métier {_liste([m['critere'] for m in metiers])} de {len(par_id)} candidat(s)")
+            annonce=f"Je vérifie le métier {_liste([m['critere'] for m in metiers])} de {len(proches)} candidat(s)")
         non_verifies += rates
         par_id = {cv_id: cand for cv_id, cand in par_id.items()
                   if any(verdicts_metier.get(cv_id, {}).get(m["critere"], {}).get("statut", "absent") != "absent"
@@ -368,10 +419,11 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
 
     # La présélection, pour chaque critère « texte » : la recherche par le sens (passages proches)
     # et les mots de la demande écrits tels quels dans le CV
-    # 3. Le CV entier, seulement pour les candidats restants : les critères « texte », et le métier relu en entier
-    #    (« électricien habilité » : l'habilitation est écrite dans le CV, pas sur la carte)
+    # 3. Le résumé du CV (la fiche), seulement pour les candidats restants : les critères « texte », et le métier relu
+    #    (« électricien habilité » : l'habilitation est écrite dans les certifications, pas sur la carte)
     lus = metiers + textes
     proximite = {cv_id: 0.0 for cv_id in par_id}
+    passages = {cv_id: [] for cv_id in par_id}     # les morceaux du CV trouvés par le RAG, gardés pour l'étape 4
     if lus and par_id:
         if textes:
             signaler(f"Je cherche dans tous les CV les passages proches de {_liste([c['critere'] for c in textes])}")
@@ -379,6 +431,8 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
             meilleure = {}
             for ligne in chercher_passages(vecteur):
                 if ligne["cv_id"] in par_id:
+                    if ligne["contenu"] not in passages[ligne["cv_id"]]:
+                        passages[ligne["cv_id"]].append(ligne["contenu"])
                     meilleure[ligne["cv_id"]] = max(meilleure.get(ligne["cv_id"], 0.0), float(ligne["similarite"]))
             for cv_id, cand in par_id.items():
                 proximite[cv_id] += meilleure.get(cv_id, 0.0) + mots_presents(critere["critere"], cand["texte_complet"])
@@ -389,15 +443,33 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
         a_verifier = sorted(par_id.values(), key=lambda c: -promesse(c["cv_id"]))
         a_lire = a_verifier[:NB_CANDIDATS_VERIFIES]
         verifies, rates = verifier_par_ia(lus, a_lire, demander_ia, signaler=signaler,
-                                          annonce=f"Je lis le CV entier de {len(a_lire)} candidat(s)")
+                                          annonce=f"Je lis le résumé du CV de {len(a_lire)} candidat(s)")
         non_verifies += rates
         for cv_id in details:
-            for c in metiers:      # le verdict sur le CV entier remplace celui de la carte, s'il existe
+            for c in metiers:      # le verdict sur le résumé remplace celui de la carte, s'il existe
                 if c["critere"] in verifies.get(cv_id, {}):
                     details[cv_id][c["critere"]] = {"critere": c["critere"], **verifies[cv_id][c["critere"]]}
             for c in textes:
                 v = verifies.get(cv_id, {}).get(c["critere"], {"statut": "absent", "preuve": None})
                 details[cv_id][c["critere"]] = {"critere": c["critere"], **v}
+
+        # 4. Ce que le résumé n'a pas montré, on va le chercher dans le reste du CV : les passages que le RAG
+        #    a trouvés pour ce candidat (le CV complet seulement s'il n'y en a aucun). Seuls les critères
+        #    « texte » pas encore trouvés, et seulement pour les candidats qui en ont.
+        a_completer = [c for c in a_lire
+                       if any(details[c["cv_id"]][t["critere"]]["statut"] != "trouve" for t in textes)]
+        if a_completer:
+            complements, rates = verifier_par_ia(
+                textes, a_completer, demander_ia, signaler=signaler,
+                texte_de=lambda c: "\n".join(passages[c["cv_id"]]) or c["texte_complet"],
+                annonce=f"Je cherche le reste dans le CV de {len(a_completer)} candidat(s)")
+            non_verifies += rates
+            for c in a_completer:
+                for t in textes:
+                    avant = details[c["cv_id"]][t["critere"]]
+                    v = complements.get(c["cv_id"], {}).get(t["critere"])
+                    if v and POINTS[v["statut"]] > POINTS[avant["statut"]]:
+                        details[c["cv_id"]][t["critere"]] = {"critere": t["critere"], **v}
 
     # Le score, calculé par Python
     if par_id:
