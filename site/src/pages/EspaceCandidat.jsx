@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
 import { useNavigationEspace } from '../composants/navigationEspace'
+import Assistant from '../composants/Assistant'
 import Onglets, { ICONES } from '../composants/Onglets'
 import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
@@ -434,6 +435,7 @@ export default function EspaceCandidat({ profil }) {
           offre={(c) => ({ titre: `Offre reçue · ${c.contact.poste}`, texte: c.contact.message, entretien: dateEntretien(c.contact.date_entretien), quand: dateCourte(c.contact.cree_le) })}
           peutEcrire={(c) => c.contact.statut !== 'non_retenu'} />
       </div>
+      <Assistant profil={profil} masquer={!!ouverte} />
     </div>
   )
 }

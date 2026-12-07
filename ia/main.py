@@ -7,6 +7,7 @@ RecrutSmart : le service IA (FastAPI), le chef d'orchestre
     /publier-cv   le candidat a cliqué sur « Publier mon CV » : tout est enregistré (analyse.py)
     /rechercher   la recherche des recruteurs, avec l'agent qui affine (recherche.py) ;
                   la réponse arrive en direct : chaque étape au moment où elle commence, puis le résultat
+    /assistant    la discussion avec l'assistant (recruteur ou candidat), gardée 30 jours (assistant.py)
 """
 import json
 import os
@@ -24,6 +25,7 @@ from pydantic import BaseModel
 from supabase import create_client
 
 import analyse
+import assistant
 import recherche
 
 # ─── Les clés, lues dans le fichier .env (jamais écrites dans le code) ───
@@ -118,6 +120,12 @@ class DemandePublication(BaseModel):
     fiche: dict             # la fiche relue (et corrigée) par le candidat
 
 
+class DemandeAssistant(BaseModel):
+    message: str
+    conversation_id: int | None = None   # absent : une nouvelle conversation commence
+    brouillon_cv: str | None = None      # candidat : le texte du CV déposé, pas encore publié (gardé par le navigateur)
+
+
 class DemandeRecherche(BaseModel):
     texte: str              # ce que le recruteur a tapé dans la barre de recherche
 
@@ -170,6 +178,27 @@ def publier_cv(demande: DemandePublication, authorization: str | None = Header(d
     return {"fiche": analyse.publier_cv(demande.cv_id, candidat_id, demande.fiche, supabase)}
 
 
+def demander_texte(messages: list, max_tokens: int = 1500) -> str:
+    """
+    Une réponse en texte libre (Markdown) pour l'assistant : modèle principal, puis secours si le quota est atteint.
+    gpt-oss tente parfois d'appeler un outil que l'on ne fournit pas : on réessaie avec un rappel.
+    """
+    for numero, modele in enumerate((MODELE, MODELE, MODELE_SECOURS)):
+        try:
+            reponse = groq.chat.completions.create(model=modele, messages=messages, max_tokens=max_tokens, temperature=0.4)
+            texte = (reponse.choices[0].message.content or "").strip()
+            texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S).strip()   # le modèle de secours peut « penser » tout haut
+            if texte:
+                return texte
+        except Exception as erreur:
+            if numero == 2:
+                raise
+            if "called a tool" in str(erreur) or "tool" in str(erreur).lower():
+                messages = messages + [{"role": "system", "content": "Rappel : tu n'as accès à aucun outil. Réponds directement."}]
+            print(f"[ASSISTANT] nouvel essai ({str(erreur)[:100]})")
+    return ""
+
+
 def message_echec(erreur: Exception) -> str:
     """Le message du recruteur, selon la vraie cause : quota de l'IA, demande refusée par l'IA, ou autre panne."""
     texte = str(erreur).lower()
@@ -216,3 +245,23 @@ def rechercher(demande: DemandeRecherche, authorization: str | None = Header(def
     # Pas de mise en mémoire tampon par un intermédiaire : chaque ligne part tout de suite
     return StreamingResponse(compte_rendu(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/assistant")
+def parler_a_l_assistant(demande: DemandeAssistant, authorization: str | None = Header(default=None)):
+    """Un message à l'assistant : il répond selon que l'on est recruteur ou candidat ; tout est gardé 30 jours."""
+    utilisateur_id = utilisateur_connecte(authorization)
+    profil = supabase.table("profils").select("id, role, prenom, nom").eq("id", utilisateur_id).maybe_single().execute()
+    if not profil or not profil.data:
+        raise HTTPException(status_code=403, detail="Profil introuvable.")
+    message = demande.message.strip()[:2000]
+    if not message:
+        raise HTTPException(status_code=422, detail="Écrivez votre message.")
+    try:
+        return assistant.repondre(supabase, profil.data, demande.conversation_id, message,
+                                  (demande.brouillon_cv or "")[:8000] or None, demander_texte)
+    except LookupError as erreur:
+        raise HTTPException(status_code=404, detail=str(erreur))
+    except Exception as erreur:
+        print(f"[ASSISTANT] échec : {erreur}")
+        raise HTTPException(status_code=503, detail=message_echec(erreur))
