@@ -4,16 +4,16 @@
 //     une ampoule de verre transparente avec ses reflets, du sable en grains (deux trames de petits points, sans filtre : léger pour les téléphones) qui se creuse
 //     en entonnoir en haut, tombe en filet de grains et forme un tas en cône en bas ; à la fin il se retourne
 //   - sous le sablier, le compte rendu en direct : les étapes envoyées par le serveur au moment où il les commence
-//     (pas de phrases minutées) ; les étapes finies sont cochées, celle en cours a des points qui s'animent
+//     (pas de phrases minutées). Une seule ligne : chaque nouvelle étape remplace la précédente (elle glisse
+//     et apparaît en fondu), avec des points qui s'animent ; la page ne se remplit pas de phrases
 //   - useId : chaque sablier a ses propres identifiants de dégradés et de découpes
 import { useId } from 'react'
-import { IconeValider } from './Icones'
 
 const CYCLE = '6s'   // le temps que le sable met à couler, retournement compris
 
 export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }) {
   const id = useId().replace(/:/g, '')
-  const liste = etapes.length ? etapes : ['Je contacte le serveur']
+  const liste = etapes.length ? etapes : ['Je contacte le serveur']   // seule la dernière est affichée
   return (
     <section aria-live="polite" className="mt-8 flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 pt-9 pb-8 text-center">
   <svg width="84" height="136" viewBox="18 12 84 136" aria-hidden="true">
@@ -78,19 +78,13 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
     </g>
   </svg>
       <h2 className="mt-4 text-lg font-bold text-marine">{titre}</h2>
-      <ol className="mt-4 w-full max-w-md space-y-2 text-left text-sm">
-        {liste.map((texte, i) => {
-          const enCours = i === liste.length - 1
-          return (
-            <li key={i} className={`flex items-start gap-2.5 ${enCours ? 'font-medium text-marine' : 'text-slate-500'}`}>
-              <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${enCours ? 'bg-ciel' : 'bg-principal text-white'}`}>
-                {enCours ? <span className="h-1.5 w-1.5 animate-ping rounded-full bg-principal" /> : <IconeValider taille={10} />}
-              </span>
-              <span>{texte}{enCours && <span className="points-attente" aria-hidden="true" />}</span>
-            </li>
-          )
-        })}
-      </ol>
+      <p className="mt-3 flex min-h-[3rem] w-full max-w-md items-start justify-center text-center text-sm font-medium text-marine"
+        role="status" aria-live="polite">
+        {/* la clé change à chaque étape : React remplace la ligne, et l'animation d'entrée rejoue */}
+        <span key={liste.length} className="etape-entre inline-block">
+          {liste[liste.length - 1]}<span className="points-attente" aria-hidden="true" />
+        </span>
+      </p>
     </section>
   )
 }

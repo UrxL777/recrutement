@@ -39,4 +39,7 @@ h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
 /* Les trois points de l'étape en cours, sous le sablier : ils apparaissent l'un après l'autre */
 .points-attente::after { content: ''; animation: points-attente 1.2s steps(4, end) infinite; }
 @keyframes points-attente { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75%, 100% { content: '...'; } }
-@media (prefers-reduced-motion: reduce) { .points-attente::after { animation: none; content: '…'; } }
+/* L'étape en cours du sablier : la nouvelle phrase glisse vers le haut et apparaît en fondu */
+.etape-entre { animation: etape-entre .35s ease-out; }
+@keyframes etape-entre { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .points-attente::after { animation: none; content: '…'; } .etape-entre { animation: none; } }
