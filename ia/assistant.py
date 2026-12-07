@@ -129,7 +129,8 @@ def contexte_recruteur(supabase, recruteur_id: str) -> str:
                    f"   âge : {c.get('age') or 'non précisé'} ; expérience : {_annees(c.get('annees_experience'))} ; "
                    f"lieu : {c.get('lieu_residence') or fiche.get('localisation') or 'non précisé'}"]
         for cr in c.get("criteres") or []:
-            preuve = f" (preuve : « {cr['preuve']} »)" if cr.get("preuve") else ""
+            preuve = (f" ({cr['explication'].replace('**', '')} Preuve : « {cr['preuve']} »)" if cr.get("explication")
+                      else f" (preuve : « {cr['preuve']} »)" if cr.get("preuve") else "")
             details.append(f"   critère « {cr.get('critere')} » : {cr.get('statut')}{preuve}")
         postes = [f"{e.get('poste', '')} chez {e.get('entreprise', '')} ({e.get('debut', '')} – {e.get('fin', '')})"
                   for e in (fiche.get("experiences") or [])[:4] if isinstance(e, dict)]

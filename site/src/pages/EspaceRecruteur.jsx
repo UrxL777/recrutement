@@ -1,6 +1,7 @@
 // L'espace recruteur, en trois onglets (comme la maquette validée) :
 //   1. Rechercher : le recruteur écrit ce qu'il cherche ; le serveur IA (/rechercher) rend les candidats classés,
-//      avec les preuves. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
+//      avec, pour chaque critère, la phrase d'explication de l'IA (les mots qui répondent à la recherche, entourés
+//      de ** par l'IA, sont mis en valeur) et, en petit dessous, le texte exact du CV qui la prouve. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
 //      Une seule barre de recherche (comme LinkedIn) : pour chercher autre chose, on réécrit et on relance.
 //      Pendant la recherche, le sablier affiche les étapes envoyées en direct par le serveur.
 //      Barre vide : le bouton reste cliquable mais ne lance rien ; un message dit quoi remplir.
@@ -24,6 +25,11 @@ const CRITERE = {
   trouve: { classes: 'bg-emerald-100 text-emerald-700', icone: <IconeValider taille={12} />, texte: 'trouvé' },
   partiel: { classes: 'bg-amber-100 text-amber-700', icone: <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>, texte: 'en partie' },
   absent: { classes: 'bg-slate-100 text-slate-400', icone: <IconeCroix taille={12} />, texte: 'absent' },
+}
+// La phrase de l'IA : les mots entourés de ** ** sont mis en valeur (gras, surligné d'or)
+function Explication({ texte }) {
+  return texte.split(/\*\*(.+?)\*\*/g).map((morceau, i) =>
+    i % 2 ? <mark key={i} className="rounded bg-or/25 px-0.5 font-semibold text-marine">{morceau}</mark> : morceau)
 }
 const champ = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
 const bouton = 'inline-flex items-center gap-2 rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50'
@@ -120,7 +126,14 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
               title={(CRITERE[c.statut] || CRITERE.absent).texte} aria-label={(CRITERE[c.statut] || CRITERE.absent).texte}>{(CRITERE[c.statut] || CRITERE.absent).icone}</span>
             <span>
             <span className="font-medium">{c.critere}</span>
-            <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »` : 'non mentionné dans le CV'}</span>
+            {c.explication ? (
+              <>
+                <span className="text-slate-700"> : <Explication texte={c.explication} /></span>
+                {c.preuve && c.preuve !== c.explication && <span className="block text-xs text-slate-400">« {c.preuve} »</span>}
+              </>
+            ) : (
+              <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »` : 'non mentionné dans le CV'}</span>
+            )}
             </span>
           </li>
         ))}
