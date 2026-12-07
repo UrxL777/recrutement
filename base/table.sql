@@ -504,3 +504,50 @@ alter table public.recherches enable row level security;
 drop policy if exists "Le recruteur lit ses recherches" on public.recherches;
 create policy "Le recruteur lit ses recherches" on public.recherches
   for select using (auth.uid() = recruteur_id);
+
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- Migration (07/12/2026, suite) : les conversations avec l'assistant
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- Une conversation par sujet, pour les recruteurs comme pour les candidats.
+-- Elle disparaît 7 jours après son dernier message (le serveur efface les anciennes à chaque message ;
+-- en attendant, elles ne sont déjà plus lisibles), ou quand l'utilisateur la supprime.
+-- Le serveur écrit (clé de service) ; chacun lit et supprime seulement ses propres conversations.
+-- Relançable sans risque.
+
+create table if not exists public.conversations_assistant (
+  id              bigint generated always as identity primary key,
+  utilisateur_id  uuid not null references public.profils (id) on delete cascade,
+  titre           text not null default 'Nouvelle conversation',   -- le début du premier message
+  cree_le         timestamptz not null default now(),
+  mis_a_jour_le   timestamptz not null default now()               -- le dernier message : point de départ des 7 jours
+);
+
+create table if not exists public.messages_assistant (
+  id               bigint generated always as identity primary key,
+  conversation_id  bigint not null references public.conversations_assistant (id) on delete cascade,
+  role             text not null check (role in ('utilisateur', 'assistant')),
+  contenu          text not null,
+  cree_le          timestamptz not null default now()
+);
+
+create index if not exists conversations_assistant_de on public.conversations_assistant (utilisateur_id, mis_a_jour_le desc);
+create index if not exists messages_assistant_de on public.messages_assistant (conversation_id, cree_le);
+
+alter table public.conversations_assistant enable row level security;
+alter table public.messages_assistant      enable row level security;
+
+drop policy if exists "Lire ses conversations récentes" on public.conversations_assistant;
+create policy "Lire ses conversations récentes" on public.conversations_assistant
+  for select using (utilisateur_id = auth.uid() and mis_a_jour_le > now() - interval '7 days');
+
+drop policy if exists "Supprimer ses conversations" on public.conversations_assistant;
+create policy "Supprimer ses conversations" on public.conversations_assistant
+  for delete using (utilisateur_id = auth.uid());
+
+drop policy if exists "Lire les messages de ses conversations" on public.messages_assistant;
+create policy "Lire les messages de ses conversations" on public.messages_assistant
+  for select using (exists (
+    select 1 from public.conversations_assistant c
+    where c.id = messages_assistant.conversation_id
+      and c.utilisateur_id = auth.uid() and c.mis_a_jour_le > now() - interval '7 days'));

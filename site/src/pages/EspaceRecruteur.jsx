@@ -15,6 +15,7 @@ import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import Sablier from '../composants/Sablier'
+import Assistant, { NOM_ASSISTANT } from '../composants/Assistant'
 import { IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 
 const CLE = 'recherche_recrutsmart'
@@ -206,12 +207,11 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
         <>
           {/* 2. Ce que l'agent a compris (et, si le résultat a été repris de l'historique, de quand il date) */}
           <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-violet-50/60 p-4 text-sm">
-            <p className="text-slate-700"><span className="font-semibold">Vous : </span>{demande}</p>
-            <p className="mt-1 text-principal-fonce"><span className="font-semibold">Agent : </span>{resultat.message}</p>
+            <p className="text-slate-700"><span className="font-semibold">{prenom} : </span>{demande}</p>
+            <p className="mt-1 text-principal-fonce"><span className="font-semibold">{NOM_ASSISTANT} : </span>{resultat.message}</p>
             {resultat.reprise_du && (
               <p className="mt-2 text-xs text-slate-500">
-                Résultat de la même recherche faite le {new Date(resultat.reprise_du).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' })} :
-                aucun CV n'a été publié depuis, les CV n'ont pas eu besoin d'être relus.
+                Recherche du {new Date(resultat.reprise_du).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' })}
               </p>
             )}
           </div>
@@ -349,6 +349,7 @@ export default function EspaceRecruteur({ profil }) {
 
       {aContacter && <FenetreContact candidat={aContacter} moi={profil.id} onFermer={() => setAContacter(null)}
         onEnvoye={() => { setAContacter(null); charger() }} />}
+      <Assistant profil={profil} masquer={!!ouverte} />
     </div>
   )
 }
