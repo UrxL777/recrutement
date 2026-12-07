@@ -19,7 +19,7 @@ import { appelerServeur, supabase } from '../supabase'
 import { garderMessageEnCours, lireBrouillon, lireMessageEnCours } from './brouillon'
 import { IconeBulle, IconeCarrePlus, IconeCroix, IconeEnvoyer, IconeEtincelle, IconeListe, IconePoubelle } from './Icones'
 
-export const NOM_ASSISTANT = 'Kouassi'   // nom provisoire
+export const NOM_ASSISTANT = 'Matchy'   // de « match » : il fait correspondre un poste et un candidat
 
 const SUGGESTIONS = {
   recruteur: ['Je cherche quelqu\'un dans la data : que dois-je taper ?', 'Pourquoi ces candidats sont-ils sortis ?', 'Lequel a le plus d\'expérience ?'],

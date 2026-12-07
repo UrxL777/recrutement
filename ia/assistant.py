@@ -17,7 +17,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-NOM_ASSISTANT = "Kouassi"        # nom provisoire : le nom définitif sera choisi plus tard
+NOM_ASSISTANT = "Matchy"         # de « match » : il fait correspondre un poste et un candidat
 DUREE_CONVERSATION = timedelta(days=30)
 NB_MESSAGES_MEMOIRE = 10         # les derniers messages relus pour répondre
 LONGUEUR_MAX_CV = 6000
