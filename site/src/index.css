@@ -35,3 +35,8 @@ h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
 .main-salut:hover { animation: salut 0.7s ease-in-out 0s 2; }
 @keyframes salut { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(18deg); } 70% { transform: rotate(-10deg); } }
 @media (prefers-reduced-motion: reduce) { .main-salut, .main-salut:hover { animation: none; } }
+
+/* Les trois points de l'étape en cours, sous le sablier : ils apparaissent l'un après l'autre */
+.points-attente::after { content: ''; animation: points-attente 1.2s steps(4, end) infinite; }
+@keyframes points-attente { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75%, 100% { content: '...'; } }
+@media (prefers-reduced-motion: reduce) { .points-attente::after { animation: none; content: '…'; } }

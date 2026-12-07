@@ -2,20 +2,14 @@
 // Démarche :
 //   - un sablier dessiné (SVG, pas d'emoji) : bleu marine, sable doré qui coule du haut vers le bas,
 //     puis il se retourne et recommence (animations SVG, sans bibliothèque)
-//   - sous le sablier, une phrase qui avance toutes les quelques secondes pour dire où en est la recherche,
-//     avec des petits points qui se remplissent (c'est une indication : le serveur ne renvoie pas ses étapes)
-import { useEffect, useState } from 'react'
+//   - sous le sablier, le compte rendu en direct : les étapes envoyées par le serveur au moment où il les commence
+//     (pas de phrases minutées) ; les étapes finies sont cochées, celle en cours a des points qui s'animent
+import { IconeValider } from './Icones'
 
-const ETAPES = ['Je lis votre demande', 'Je vérifie le métier de chaque candidat', 'Je lis les CV qui correspondent', 'Je classe les candidats']
-const DUREE_ETAPE_MS = 2500
 const CYCLE = '3.4s'   // le temps que le sable met à couler, retournement compris
 
-export default function Sablier({ titre = 'Recherche en cours…', etapes = ETAPES }) {
-  const [etape, setEtape] = useState(0)
-  useEffect(() => {
-    const minuteur = setInterval(() => setEtape((e) => Math.min(e + 1, etapes.length - 1)), DUREE_ETAPE_MS)
-    return () => clearInterval(minuteur)
-  }, [etapes.length])
+export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }) {
+  const liste = etapes.length ? etapes : ['Je contacte le serveur']
 
   return (
     <section aria-live="polite" className="mt-8 flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 pt-9 pb-8 text-center">
@@ -54,10 +48,19 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = ETAP
         </g>
       </svg>
       <h2 className="mt-4 text-lg font-bold text-marine">{titre}</h2>
-      <p className="mt-1 text-slate-600">{etapes[etape]}</p>
-      <div className="mt-3.5 flex gap-1.5" aria-hidden="true">
-        {etapes.map((e, i) => <span key={e} className={`h-2 w-2 rounded-full transition-colors ${i <= etape ? 'bg-principal' : 'bg-ciel'}`} />)}
-      </div>
+      <ol className="mt-4 w-full max-w-md space-y-2 text-left text-sm">
+        {liste.map((texte, i) => {
+          const enCours = i === liste.length - 1
+          return (
+            <li key={i} className={`flex items-start gap-2.5 ${enCours ? 'font-medium text-marine' : 'text-slate-500'}`}>
+              <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${enCours ? 'bg-ciel' : 'bg-principal text-white'}`}>
+                {enCours ? <span className="h-1.5 w-1.5 animate-ping rounded-full bg-principal" /> : <IconeValider taille={10} />}
+              </span>
+              <span>{texte}{enCours && <span className="points-attente" aria-hidden="true" />}</span>
+            </li>
+          )
+        })}
+      </ol>
     </section>
   )
 }

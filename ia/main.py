@@ -5,16 +5,20 @@ RecrutSmart : le service IA (FastAPI), le chef d'orchestre
     /sante        vérifie que le serveur, Supabase et Groq répondent
     /preparer-cv  le site envoie le texte d'un CV déposé ; l'IA prépare la fiche (rien n'est enregistré)
     /publier-cv   le candidat a cliqué sur « Publier mon CV » : tout est enregistré (analyse.py)
-    /rechercher   la recherche des recruteurs, avec l'agent qui affine (recherche.py)
+    /rechercher   la recherche des recruteurs, avec l'agent qui affine (recherche.py) ;
+                  la réponse arrive en direct : chaque étape au moment où elle commence, puis le résultat
 """
 import json
 import os
+import queue
 import re
+import threading
 import time
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from openai import OpenAI
 from pydantic import BaseModel
 from supabase import create_client
@@ -30,6 +34,17 @@ supabase = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVIC
 groq = OpenAI(api_key=os.environ["GROQ_API_KEY"], base_url="https://api.groq.com/openai/v1")
 MODELE = "openai/gpt-oss-20b"           # le modèle principal
 MODELE_SECOURS = "qwen/qwen3.8-27b"     # prend le relais si le quota du principal est épuisé
+
+
+# Le compte rendu en direct d'une recherche : chaque recherche tourne dans son propre fil (thread),
+# qui range ici la fonction qui annonce ses étapes au site (une attente de quota est aussi annoncée)
+_fil = threading.local()
+
+
+def _signaler(texte: str) -> None:
+    fonction = getattr(_fil, "signaler", None)
+    if fonction:
+        fonction(texte)
 
 
 def _attente_demandee(erreur) -> float:
@@ -68,9 +83,12 @@ def demander_ia(messages: list, max_tokens: int = 4000, modele: str = MODELE) ->
             if quota and modele_essai == MODELE_SECOURS:
                 attente = _attente_demandee(erreur)
                 print(f"[IA] Quota de la minute atteint : attente de {attente:.0f} s")
+                _signaler(f"Le service d'IA est saturé : j'attends {attente:.0f} s avant de reprendre")
                 time.sleep(attente)
             else:
                 print(f"[IA] Réponse inutilisable ou quota atteint → nouvel essai ({str(erreur)[:100]})")
+                if quota and essais[numero + 1] == MODELE_SECOURS:
+                    _signaler("Le service d'IA est saturé : je passe au modèle de secours")
 
 
 def utilisateur_connecte(authorization: str | None) -> str:
@@ -157,6 +175,8 @@ def rechercher(demande: DemandeRecherche, authorization: str | None = Header(def
     """
     La recherche d'un recruteur, en langage naturel.
     Le site envoie la demande et les précisions (la conversation avec l'agent, gardée dans le navigateur).
+    La réponse arrive en direct, une ligne JSON à la fois :
+      {"etape": "..."} au début de chaque étape, puis {"resultat": {...}} à la fin (ou {"erreur": "..."}).
     """
     recruteur_id = utilisateur_connecte(authorization)
     profil = supabase.table("profils").select("role").eq("id", recruteur_id).maybe_single().execute()
@@ -165,4 +185,23 @@ def rechercher(demande: DemandeRecherche, authorization: str | None = Header(def
     messages = [m.strip()[:500] for m in demande.messages if m.strip()][-10:]
     if not messages:
         raise HTTPException(status_code=422, detail="Écrivez ce que vous recherchez.")
-    return recherche.rechercher(messages, supabase, demander_ia)
+    file = queue.Queue()
+
+    def travail():
+        _fil.signaler = lambda texte: file.put({"etape": texte})
+        try:
+            file.put({"resultat": recherche.rechercher(messages, supabase, demander_ia, _signaler)})
+        except Exception as erreur:
+            print(f"[RECHERCHE] échec : {erreur}")
+            file.put({"erreur": "La recherche a échoué (service d'IA indisponible). Réessayez dans une minute."})
+        finally:
+            file.put(None)      # la fin du compte rendu
+
+    def compte_rendu():
+        threading.Thread(target=travail, daemon=True).start()
+        while (ligne := file.get()) is not None:
+            yield json.dumps(ligne, ensure_ascii=False) + "\n"
+
+    # Pas de mise en mémoire tampon par un intermédiaire : chaque ligne part tout de suite
+    return StreamingResponse(compte_rendu(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
