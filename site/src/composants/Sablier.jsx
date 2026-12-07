@@ -1,7 +1,7 @@
 // Le sablier de la recherche : il prend la place des anciens résultats tant que la recherche dure.
 // Démarche :
 //   - un vrai sablier dessiné en SVG (pas d'emoji) : deux plateaux bleu marine filetés d'or, quatre montants,
-//     une ampoule de verre transparente avec ses reflets, du sable en grains (texture de bruit SVG) qui se creuse
+//     une ampoule de verre transparente avec ses reflets, du sable en grains (deux trames de petits points, sans filtre : léger pour les téléphones) qui se creuse
 //     en entonnoir en haut, tombe en filet de grains et forme un tas en cône en bas ; à la fin il se retourne
 //   - sous le sablier, le compte rendu en direct : les étapes envoyées par le serveur au moment où il les commence
 //     (pas de phrases minutées) ; les étapes finies sont cochées, celle en cours a des points qui s'animent
@@ -34,14 +34,8 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
       <linearGradient id={`${id}-sable`} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stopColor="#f4d58e" /><stop offset=".5" stopColor="#dcab4c" /><stop offset="1" stopColor="#b98630" />
       </linearGradient>
-      <filter id={`${id}-grains`} x="0" y="0" width="100%" height="100%">
-        <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7" result="bruit" />
-        <feColorMatrix in="bruit" type="matrix" values="0 0 0 0 .42  0 0 0 0 .28  0 0 0 0 .06  0 0 0 1.6 -.82" result="sombres" />
-        <feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="1" seed="21" result="bruit2" />
-        <feColorMatrix in="bruit2" type="matrix" values="0 0 0 0 1  0 0 0 0 .97  0 0 0 0 .86  0 0 0 1.6 -.9" result="clairs" />
-        <feMerge result="tout"><feMergeNode in="SourceGraphic" /><feMergeNode in="sombres" /><feMergeNode in="clairs" /></feMerge>
-        <feComposite in="tout" in2="SourceGraphic" operator="in" />
-      </filter>
+      <pattern id={`${id}-grainsA`} width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="1" cy="1.2" r=".5" fill="#8a5f1c" opacity=".55" /><circle cx="3.6" cy="2.6" r=".45" fill="#fff6d8" opacity=".8" /><circle cx="2.1" cy="4.1" r=".4" fill="#9c6f22" opacity=".45" /></pattern>
+      <pattern id={`${id}-grainsB`} width="7" height="6" patternUnits="userSpaceOnUse"><circle cx="5.2" cy=".9" r=".4" fill="#fff" opacity=".55" /><circle cx="1.6" cy="3.3" r=".45" fill="#7a521a" opacity=".5" /><circle cx="4.4" cy="5" r=".35" fill="#c99236" opacity=".7" /></pattern>
       <clipPath id={`${id}-interieur`}><path d="M33 23 C21 56 54 70 57 80 C54 90 21 104 33 137 H87 C99 104 66 90 63 80 C66 70 99 56 87 23 Z" /></clipPath>
       <clipPath id={`${id}-haut`}><rect x="0" y="0" width="120" height="80.5" /></clipPath>
       <clipPath id={`${id}-bas`}><rect x="0" y="79.5" width="120" height="80" /></clipPath>
@@ -54,10 +48,11 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
       <g clipPath={`url(#${id}-interieur)`}>
         {/* le sable du haut : sa surface creuse un entonnoir et descend */}
         <g clipPath={`url(#${id}-haut)`}>
-          <g filter={`url(#${id}-grains)`}>
-            <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-sable)`}>
-              <animateTransform attributeName="transform" type="translate" values="0 0;0 38;0 38" keyTimes="0;.86;1" dur={CYCLE} repeatCount="indefinite" />
-            </path>
+          <g>
+            <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-sable)`} />
+            <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-grainsA)`} />
+            <path d="M10 44 Q60 52 110 44 V96 H10 Z" fill={`url(#${id}-grainsB)`} />
+            <animateTransform attributeName="transform" type="translate" values="0 0;0 38;0 38" keyTimes="0;.86;1" dur={CYCLE} repeatCount="indefinite" />
           </g>
         </g>
         {/* le filet de grains qui tombe */}
@@ -75,10 +70,11 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
         </g>
         {/* le tas du bas, en cône, qui monte */}
         <g clipPath={`url(#${id}-bas)`}>
-          <g filter={`url(#${id}-grains)`}>
-            <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-sable)`}>
-              <animateTransform attributeName="transform" type="translate" values="0 40;0 0;0 0" keyTimes="0;.86;1" dur={CYCLE} repeatCount="indefinite" />
-            </path>
+          <g>
+            <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-sable)`} />
+            <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-grainsA)`} />
+            <path d="M8 160 V120 Q40 116 60 101 Q80 116 112 120 V160 Z" fill={`url(#${id}-grainsB)`} />
+            <animateTransform attributeName="transform" type="translate" values="0 40;0 0;0 0" keyTimes="0;.86;1" dur={CYCLE} repeatCount="indefinite" />
           </g>
         </g>
       </g>
