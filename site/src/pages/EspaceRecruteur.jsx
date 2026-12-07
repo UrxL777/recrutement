@@ -11,6 +11,7 @@ import { dureeLisible } from './EspaceCandidat'
 import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
+import Sablier from '../composants/Sablier'
 import { IconeAffiner, IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 
 const CLE = 'recherche_recrutsmart'
@@ -143,7 +144,7 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
   const [resultat, setResultat] = useState(memoire?.resultat || null)
   const [saisie, setSaisie] = useState('')
   const [precision, setPrecision] = useState('')
-  const [chargement, setChargement] = useState(false)
+  const [chargement, setChargement] = useState(false)   // false | 'nouvelle' | 'affiner'
   const [erreur, setErreur] = useState('')
 
   // La recherche reste affichée si on recharge la page (pas si on ferme l'onglet)
@@ -154,7 +155,7 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
   async function chercher(texte, nouvelle) {
     if (!texte.trim() || chargement) return
     const suite = nouvelle ? [texte.trim()] : [...messages, texte.trim()]
-    setErreur(''); setChargement(true)
+    setErreur(''); setChargement(nouvelle ? 'nouvelle' : 'affiner')
     try {
       const reponse = await appelerServeur('/rechercher', { messages: suite })
       setMessages(suite)
@@ -184,13 +185,16 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
             placeholder="Décrivez le profil recherché…" />
         </span>
         <button disabled={chargement || !saisie.trim()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-principal px-6 py-3 font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50">
-          <IconeLoupe />{chargement && !resultat ? 'Recherche…' : 'Rechercher'}
+          <IconeLoupe />{chargement === 'nouvelle' ? 'Recherche…' : 'Rechercher'}
         </button>
       </form>
 
       {erreur && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
 
-      {resultat && (
+      {/* Pendant la recherche : le sablier prend la place des anciens résultats (qui ne restent pas affichés) */}
+      {chargement === 'nouvelle' && <Sablier />}
+
+      {resultat && chargement !== 'nouvelle' && (
         <>
           {/* 2. La conversation avec l'agent, et la case pour affiner */}
           <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-violet-50/60 p-4">
@@ -214,7 +218,8 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
             </form>
           </div>
 
-          {/* 3. Les résultats (avec un avertissement si l'IA n'a pas pu lire certains CV) */}
+          {/* 3. Les résultats (avec un avertissement si l'IA n'a pas pu lire certains CV) ; pendant qu'on affine : le sablier */}
+          {chargement === 'affiner' ? <Sablier titre="J'affine la recherche…" /> : <>
           {resultat.avertissement && (
             <p className="mt-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{resultat.avertissement}</p>
           )}
@@ -227,6 +232,7 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
                 contact={contacts.find((c) => c.candidat_id === r.candidat_id)} onContacter={onContacter} onConversation={onConversation} />
             ))}
           </div>
+          </>}
         </>
       )}
     </div>
