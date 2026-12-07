@@ -377,8 +377,8 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 if statut != "absent" and (not preuve or normaliser(preuve) not in textes_cv[cv_id]):
                     statut, preuve = ("partiel" if statut == "trouve" else "absent"), None
-                elif preuve and texte_de is fiche_resume:
-                    preuve = avec_rubrique(preuve, texte_de(next(c for c in groupe if c["cv_id"] == cv_id)))
+                elif preuve:      # « Excel » → « Compétences : Excel », même trouvé dans le reste du CV
+                    preuve = avec_rubrique(preuve, fiche_resume(next(c for c in groupe if c["cv_id"] == cv_id)))
                 resultats.setdefault(cv_id, {})[v["critere"]] = {"statut": statut, "preuve": preuve}
         # Un candidat oublié par l'IA dans sa réponse lui est redemandé une fois
         oublies = [c for c in groupe if c["cv_id"] not in resultats]
