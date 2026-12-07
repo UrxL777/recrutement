@@ -469,3 +469,38 @@ drop trigger if exists trigger_maj_profil_inscription on auth.users;
 create trigger trigger_maj_profil_inscription
   after update of raw_user_meta_data on auth.users
   for each row execute function public.maj_profil_inscription();
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- Migration (07/12/2026) : l'historique des recherches des recruteurs
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- Chaque recherche est gardée : qui a cherché, ce qu'il a tapé, ce que l'agent a compris, les résultats,
+-- et la date à la seconde près. Le serveur s'en sert aussi de mémoire : la même demande, sans nouveau CV
+-- publié depuis, reprend le résultat déjà calculé (aucun token d'IA dépensé).
+-- statut : complete (résultat sûr, réutilisable) · incomplete (IA saturée : des CV non vérifiés)
+--          incomprise (l'agent n'a trouvé aucun critère) · erreur (la recherche a échoué ; la cause est dans erreur)
+-- Seul le serveur écrit (clé de service) ; un recruteur ne peut lire que ses propres recherches.
+-- Relançable sans risque.
+
+create table if not exists public.recherches (
+  id               bigint generated always as identity primary key,
+  recruteur_id     uuid not null references public.profils (id) on delete cascade,
+  texte            text not null,                       -- ce que le recruteur a tapé
+  texte_normalise  text not null,                       -- sans majuscules, accents ni ponctuation : pour retrouver la même demande
+  message          text,                                -- la reformulation de l'agent
+  criteres         jsonb not null default '[]'::jsonb,  -- les critères compris
+  resultats        jsonb not null default '[]'::jsonb,  -- les candidats trouvés (scores et preuves)
+  nb_resultats     int not null default 0,
+  statut           text not null check (statut in ('complete', 'incomplete', 'incomprise', 'erreur')),
+  erreur           text,
+  reprise_de       bigint references public.recherches (id) on delete set null,  -- résultat repris d'une recherche précédente
+  cree_le          timestamptz not null default now()   -- date et heure, à la seconde (et plus)
+);
+
+create index if not exists recherches_du_recruteur on public.recherches (recruteur_id, cree_le desc);
+create index if not exists recherches_meme_demande on public.recherches (texte_normalise, cree_le desc);
+
+alter table public.recherches enable row level security;
+
+drop policy if exists "Le recruteur lit ses recherches" on public.recherches;
+create policy "Le recruteur lit ses recherches" on public.recherches
+  for select using (auth.uid() = recruteur_id);

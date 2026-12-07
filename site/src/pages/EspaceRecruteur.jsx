@@ -1,9 +1,10 @@
 // L'espace recruteur, en trois onglets (comme la maquette validée) :
 //   1. Rechercher : le recruteur écrit ce qu'il cherche ; le serveur IA (/rechercher) rend les candidats classés,
 //      avec les preuves. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
-//      La case « Affiner » ajoute une précision : l'agent refait la recherche (gardée le temps de la visite).
+//      Une seule barre de recherche (comme LinkedIn) : pour chercher autre chose, on réécrit et on relance.
 //      Pendant la recherche, le sablier affiche les étapes envoyées en direct par le serveur.
-//      Champ vide : les boutons restent cliquables mais ne lancent rien ; un message dit quel champ remplir.
+//      Barre vide : le bouton reste cliquable mais ne lance rien ; un message dit quoi remplir.
+//      Le serveur garde l'historique des recherches et reprend un résultat récent si rien n'a changé.
 //   2. Mes recrutements : une conversation par candidat contacté (composant Messagerie), le bouton « CV » sur
 //      chaque ligne, et le suivi (entretien planifié, retenu, non retenu) en haut de la conversation
 //   3. Vivier : tous les candidats contactés et leur CV, au même endroit
@@ -14,7 +15,7 @@ import { useNavigationEspace } from '../composants/navigationEspace'
 import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import Sablier from '../composants/Sablier'
-import { IconeAffiner, IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
+import { IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 
 const CLE = 'recherche_recrutsmart'
 // Chaque critère : une pastille dessinée (pas d'emoji) — trouvé (vert), en partie (or), absent (gris)
@@ -141,42 +142,35 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
 
 function Recherche({ prenom, contacts, onContacter, onConversation }) {
   const memoire = lireMemoire()
-  const [messages, setMessages] = useState(memoire?.messages || [])       // la demande, puis les précisions
-  const [echanges, setEchanges] = useState(memoire?.echanges || [])       // la conversation affichée
+  // Anciennes recherches gardées par le navigateur (avant le retrait d'« Affiner ») : la demande était la 1re de la liste
+  const [demande, setDemande] = useState(memoire?.demande || memoire?.messages?.[0] || '')   // la recherche affichée
   const [resultat, setResultat] = useState(memoire?.resultat || null)
-  const [saisie, setSaisie] = useState('')
-  const [precision, setPrecision] = useState('')
-  const [chargement, setChargement] = useState(false)   // false | 'nouvelle' | 'affiner'
-  const [etapes, setEtapes] = useState([])                // le compte rendu en direct du serveur, sous le sablier
-  const [vide, setVide] = useState('')                    // '' | 'saisie' | 'precision' : le champ qu'on a oublié de remplir
+  const [saisie, setSaisie] = useState(memoire?.saisie ?? memoire?.demande ?? '')            // ce qui est dans la barre
+  const [chargement, setChargement] = useState(false)
+  const [etapes, setEtapes] = useState([])     // le compte rendu en direct du serveur, sous le sablier
+  const [vide, setVide] = useState(false)      // la barre était vide quand on a cliqué
   const [erreur, setErreur] = useState('')
 
-  // La recherche reste affichée si on recharge la page (pas si on ferme l'onglet)
+  // La recherche (et ce qui est tapé dans la barre) reste affichée si on recharge la page
   useEffect(() => {
-    try { sessionStorage.setItem(CLE, JSON.stringify({ messages, echanges, resultat })) } catch { /* stockage indisponible */ }
-  }, [messages, echanges, resultat])
+    try { sessionStorage.setItem(CLE, JSON.stringify({ demande, resultat, saisie })) } catch { /* stockage indisponible */ }
+  }, [demande, resultat, saisie])
 
-  async function chercher(texte, nouvelle) {
+  async function chercher() {
     if (chargement) return
-    // Champ vide : on ne lance rien, on dit quel champ remplir (comme dans un formulaire)
-    if (!texte.trim()) { setVide(nouvelle ? 'saisie' : 'precision'); return }
-    const suite = nouvelle ? [texte.trim()] : [...messages, texte.trim()]
-    setErreur(''); setVide(''); setEtapes([]); setChargement(nouvelle ? 'nouvelle' : 'affiner')
+    const texte = saisie.trim()
+    // Barre vide : on ne lance rien, on dit quoi remplir (comme dans un formulaire)
+    if (!texte) { setVide(true); return }
+    setErreur(''); setVide(false); setEtapes([]); setChargement(true)
     try {
-      const reponse = await appelerServeurEnDirect('/rechercher', { messages: suite },
+      const reponse = await appelerServeurEnDirect('/rechercher', { texte },
         (etape) => setEtapes((avant) => [...avant, etape]))
-      setMessages(suite)
+      setDemande(texte)
       setResultat(reponse)
-      setEchanges([...(nouvelle ? [] : echanges), { role: 'recruteur', texte: texte.trim() }, { role: 'agent', texte: reponse.message }])
-      setSaisie(''); setPrecision('')
     } catch (e) {
-      setErreur(e.message)
+      setErreur(e.message)     // le résultat précédent reste affiché : rien ne se perd
     }
     setChargement(false)
-  }
-
-  function recommencer() {
-    setMessages([]); setEchanges([]); setResultat(null); setSaisie(''); setPrecision(''); setErreur(''); setVide('')
   }
 
   return (
@@ -184,62 +178,45 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
       <h1 className="flex items-center gap-2.5 text-2xl font-bold">Bonjour {prenom} <MainSalut /></h1>
       <p className="mt-1 text-slate-600">Trouvez le bon candidat : décrivez le profil comme à un collègue (métier, compétences, expérience, lieu, et tout autre critère). L'IA lit tous les CV et vous montre les preuves.</p>
 
-      {/* 1. La barre de recherche */}
-      <form noValidate onSubmit={(e) => { e.preventDefault(); chercher(saisie, true) }} className="mt-6 flex flex-col gap-3 md:flex-row md:items-start">
+      {/* 1. La barre de recherche : la seule. Pour chercher autre chose, on réécrit dedans et on relance */}
+      <form noValidate onSubmit={(e) => { e.preventDefault(); chercher() }} className="mt-6 flex flex-col gap-3 md:flex-row md:items-start">
         <span className="relative block w-full">
           <span className="pointer-events-none absolute top-6 left-4 -translate-y-1/2 text-principal"><IconeLoupe taille={18} /></span>
-          <input value={saisie} onChange={(e) => { setSaisie(e.target.value); if (vide === 'saisie') setVide('') }}
-            aria-invalid={vide === 'saisie'} aria-describedby="saisie-vide"
-            className={`${vide === 'saisie' ? champ.replace('border-slate-200', 'border-red-400 ring-2 ring-red-100') : champ} pl-11`}
+          <input value={saisie} onChange={(e) => { setSaisie(e.target.value); if (vide) setVide(false) }}
+            aria-invalid={vide} aria-describedby="saisie-vide"
+            className={`${vide ? champ.replace('border-slate-200', 'border-red-400 ring-2 ring-red-100') : champ} pl-11`}
             placeholder="Décrivez le profil recherché…" />
-          {vide === 'saisie' && (
+          {vide && (
             <span id="saisie-vide" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-red-700">
               <IconeCroix taille={14} />Le champ de recherche est vide : décrivez le profil recherché pour lancer la recherche.
             </span>
           )}
         </span>
-        <button disabled={!!chargement} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-principal px-6 py-3 font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50">
-          <IconeLoupe />{chargement === 'nouvelle' ? 'Recherche…' : 'Rechercher'}
+        <button disabled={chargement} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-principal px-6 py-3 font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50">
+          <IconeLoupe />{chargement ? 'Recherche…' : 'Rechercher'}
         </button>
       </form>
 
-      {erreur && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
+      {erreur && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
 
-      {/* Pendant la recherche : le sablier prend la place des anciens résultats (qui ne restent pas affichés) */}
-      {chargement === 'nouvelle' && <Sablier etapes={etapes} />}
+      {/* Pendant la recherche : le sablier et les étapes en direct prennent la place des anciens résultats */}
+      {chargement && <Sablier etapes={etapes} />}
 
-      {resultat && chargement !== 'nouvelle' && (
+      {resultat && !chargement && (
         <>
-          {/* 2. La conversation avec l'agent, et la case pour affiner */}
-          <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-violet-50/60 p-4">
-            <div className="space-y-2">
-              {echanges.map((m, i) => (
-                <p key={i} className={`text-sm ${m.role === 'agent' ? 'text-principal-fonce' : 'text-slate-700'}`}>
-                  <span className="font-semibold">{m.role === 'agent' ? 'Agent : ' : 'Vous : '}</span>{m.texte}
-                </p>
-              ))}
-            </div>
-            <form noValidate onSubmit={(e) => { e.preventDefault(); chercher(precision, false) }} className="mt-3 flex gap-2">
-              <input value={precision} onChange={(e) => { setPrecision(e.target.value); if (vide === 'precision') setVide('') }}
-                aria-invalid={vide === 'precision'} aria-describedby="precision-vide"
-                className={`w-full rounded-lg border bg-white px-3 py-2 text-sm focus:border-principal focus:outline-none ${vide === 'precision' ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300'}`}
-                placeholder="Affiner la recherche (ajouter, retirer ou changer un critère)…" />
-              <button disabled={!!chargement} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                <IconeAffiner />{chargement ? '…' : 'Affiner'}
-              </button>
-              <button type="button" onClick={recommencer} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium">
-                <span className="text-amber-600"><IconeRecommencer /></span><span className="hidden sm:inline">Nouvelle recherche</span>
-              </button>
-            </form>
-            {vide === 'precision' && (
-              <p id="precision-vide" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-red-700">
-                <IconeCroix taille={14} />Le champ est vide : écrivez une précision (par exemple « plutôt à Yopougon ») pour affiner la recherche.
+          {/* 2. Ce que l'agent a compris (et, si le résultat a été repris de l'historique, de quand il date) */}
+          <div className="mt-8 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-violet-50/60 p-4 text-sm">
+            <p className="text-slate-700"><span className="font-semibold">Vous : </span>{demande}</p>
+            <p className="mt-1 text-principal-fonce"><span className="font-semibold">Agent : </span>{resultat.message}</p>
+            {resultat.reprise_du && (
+              <p className="mt-2 text-xs text-slate-500">
+                Résultat de la même recherche faite le {new Date(resultat.reprise_du).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' })} :
+                aucun CV n'a été publié depuis, les CV n'ont pas eu besoin d'être relus.
               </p>
             )}
           </div>
 
-          {/* 3. Les résultats (avec un avertissement si l'IA n'a pas pu lire certains CV) ; pendant qu'on affine : le sablier */}
-          {chargement === 'affiner' ? <Sablier titre="J'affine la recherche…" etapes={etapes} /> : <>
+          {/* 3. Les résultats (avec un avertissement si l'IA n'a pas pu lire certains CV) */}
           {resultat.avertissement && (
             <p className="mt-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{resultat.avertissement}</p>
           )}
@@ -252,7 +229,6 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
                 contact={contacts.find((c) => c.candidat_id === r.candidat_id)} onContacter={onContacter} onConversation={onConversation} />
             ))}
           </div>
-          </>}
         </>
       )}
     </div>

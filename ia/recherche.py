@@ -16,11 +16,15 @@ La démarche :
   5. Python calcule le score : trouvé = 1, en partie = 0,5, non mentionné = 0 (tous les critères comptent pareil)
 Pendant ce temps, chaque étape est annoncée au moment où elle commence (signaler) : le site l'affiche
 sous le sablier, comme un compte rendu en direct.
+
+L'historique (table recherches) : chaque recherche y est enregistrée (qui, ce qu'il a tapé, ce que l'agent a compris,
+les résultats, la date à la seconde). Avant de relire les CV, on y regarde : si la même demande a déjà été faite
+et qu'aucun CV n'a été publié depuis, son résultat est repris tel quel, sans IA (aucun token dépensé).
 """
 import json
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 
 from analyse import calculer_embeddings
 
@@ -452,20 +456,22 @@ def charger_candidats(supabase) -> list:
             for c in cvs if c["id"] in fiche_par_cv]
 
 
-def rechercher(messages: list, supabase, demander_ia, signaler=_rien) -> dict:
+def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=None) -> dict:
     """
     La recherche d'un recruteur : rend le message de l'agent, les critères et les candidats classés.
     signaler(texte) annonce chaque étape au moment où elle commence (le site l'affiche sous le sablier).
     """
-    signaler("Je lis votre demande" if len(messages) == 1 else "Je relis votre demande avec votre précision")
+    signaler("Je lis votre demande")
     criteres, message = decouper_criteres(messages, demander_ia)
-    if criteres:
-        signaler(f"J'ai compris {len(criteres)} critère(s) : {_liste([c['critere'] for c in criteres])}")
     if not criteres:
         return {"message": message or "Je n'ai pas compris ce que vous recherchez. Pouvez-vous reformuler ?",
                 "criteres": [], "resultats": [], "avertissement": None}
-    signaler("Je charge les CV publiés")
-    candidats = charger_candidats(supabase)
+    if message:
+        signaler(message)       # la reformulation de l'agent : ce qu'il a compris
+    signaler(f"J'ai compris {len(criteres)} critère(s) : {_liste([c['critere'] for c in criteres])}")
+    if candidats is None:
+        signaler("Je charge les CV publiés")
+        candidats = charger_candidats(supabase)
     signaler(f"{len(candidats)} CV publiés à examiner")
     lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
     villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
@@ -479,3 +485,76 @@ def rechercher(messages: list, supabase, demander_ia, signaler=_rien) -> dict:
     avertissement = (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
                      "pour des résultats complets.") if non_verifies else None
     return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertissement}
+
+
+# ─── L'historique des recherches, qui sert aussi de mémoire ───────────────────
+
+def cle_recherche(texte: str) -> str:
+    """La demande sans majuscules, accents, espaces ni ponctuation finale : « Certifié Google. » = « certifie google »."""
+    return re.sub(r"[\s.!?;,]+$", "", normaliser(texte))
+
+
+def date_lisible(horodatage: str) -> str:
+    """« 2026-12-07T18:30:12.5+00:00 » → « 07/12/2026 à 18:30:12 » (heure d'Abidjan = heure UTC)."""
+    try:
+        return datetime.fromisoformat(horodatage).strftime("%d/%m/%Y à %H:%M:%S")
+    except (TypeError, ValueError):
+        return str(horodatage)
+
+
+def enregistrer_recherche(supabase, recruteur_id: str, texte: str, statut: str, reponse: dict | None = None,
+                          erreur: str | None = None, reprise_de: int | None = None) -> None:
+    """Une ligne dans l'historique. Un échec d'écriture ne fait jamais échouer la recherche elle-même."""
+    reponse = reponse or {}
+    try:
+        supabase.table("recherches").insert({
+            "recruteur_id": recruteur_id, "texte": texte, "texte_normalise": cle_recherche(texte),
+            "message": reponse.get("message"), "criteres": reponse.get("criteres") or [],
+            "resultats": reponse.get("resultats") or [], "nb_resultats": len(reponse.get("resultats") or []),
+            "statut": statut, "erreur": erreur, "reprise_de": reprise_de,
+        }).execute()
+    except Exception as e:
+        print(f"[HISTORIQUE] enregistrement impossible : {str(e)[:150]}")
+
+
+def recherche_deja_faite(supabase, texte: str, candidats: list) -> dict | None:
+    """
+    La dernière recherche complète faite avec la même demande, si aucun CV n'a été publié depuis
+    (sinon un nouveau candidat pourrait manquer). Rend None s'il faut refaire la recherche.
+    """
+    publications = [c["fiche"].get("analyse_le") for c in candidats if c["fiche"].get("analyse_le")]
+    try:
+        requete = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
+            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete")
+        if publications:
+            requete = requete.gt("cree_le", max(publications))
+        lignes = requete.order("cree_le", desc=True).limit(1).execute().data or []
+    except Exception as e:
+        print(f"[HISTORIQUE] lecture impossible : {str(e)[:150]}")
+        return None
+    return lignes[0] if lignes else None
+
+
+def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander_ia, signaler=_rien) -> dict:
+    """La recherche complète : reprise d'un résultat récent si possible, sinon recherche ; toujours enregistrée."""
+    try:
+        signaler("Je regarde si cette recherche a déjà été faite")
+        candidats = charger_candidats(supabase)
+        precedente = recherche_deja_faite(supabase, texte, candidats)
+        if precedente:
+            actifs = {c["cv_id"] for c in candidats}       # un candidat qui a retiré son CV depuis n'apparaît plus
+            reponse = {"message": precedente["message"], "criteres": precedente["criteres"],
+                       "resultats": [r for r in precedente["resultats"] if r.get("cv_id") in actifs],
+                       "avertissement": None, "reprise_du": precedente["cree_le"]}
+            signaler(f"Déjà faite le {date_lisible(precedente['cree_le'])}, et aucun CV publié depuis : je reprends son résultat")
+            enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
+            return reponse
+        signaler("Nouvelle recherche : je vais lire les CV")
+        reponse = rechercher([texte], supabase, demander_ia, signaler, candidats=candidats)
+        # Un résultat incomplet (IA saturée) ou une demande incomprise est gardé dans l'historique, jamais repris
+        statut = "incomprise" if not reponse["criteres"] else ("incomplete" if reponse["avertissement"] else "complete")
+        enregistrer_recherche(supabase, recruteur_id, texte, statut, reponse)
+        return reponse
+    except Exception as erreur:
+        enregistrer_recherche(supabase, recruteur_id, texte, "erreur", erreur=str(erreur)[:500])
+        raise
