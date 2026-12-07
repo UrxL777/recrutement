@@ -14,6 +14,8 @@ La démarche :
          trouvé, en partie ou non mentionné, avec la phrase exacte du CV comme preuve
        - Python vérifie que la preuve est bien écrite dans le CV
   5. Python calcule le score : trouvé = 1, en partie = 0,5, non mentionné = 0 (tous les critères comptent pareil)
+Pendant ce temps, chaque étape est annoncée au moment où elle commence (signaler) : le site l'affiche
+sous le sablier, comme un compte rendu en direct.
 """
 import json
 import re
@@ -257,8 +259,17 @@ def carte_metier(candidat: dict) -> str:
     return "\n".join(lignes)
 
 
+def _rien(texte: str) -> None:
+    """Par défaut, les étapes ne sont annoncées à personne (tests, appels sans site)."""
+
+
+def _liste(noms: list) -> str:
+    return ", ".join(f"« {n} »" for n in noms)
+
+
 def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=lambda c: c["texte_complet"],
-                    par_appel: int = CANDIDATS_PAR_APPEL, consigne: str = "") -> dict:
+                    par_appel: int = CANDIDATS_PAR_APPEL, consigne: str = "",
+                    signaler=_rien, annonce: str = "") -> dict:
     """
     L'IA vérifie les critères « texte » sur les candidats choisis, en lisant leur CV entier
     (ou, pour le métier, leur carte : texte_de choisit ce qui est lu).
@@ -268,8 +279,18 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=lamb
     noms = [c["critere"] for c in criteres]
     groupes = [a_verifier[d:d + par_appel] for d in range(0, len(a_verifier), par_appel)]
     deja_redemande = False
+    total, faits = len(a_verifier), 0
     while groupes:
         groupe = groupes.pop(0)
+        if annonce:      # l'étape annoncée au site, avec l'avancement quand il y a plusieurs groupes
+            if faits < total and len(a_verifier) > par_appel:
+                fin = min(faits + len(groupe), total)
+                signaler(f"{annonce} : {fin if fin == faits + 1 else f'{faits + 1} à {fin}'} sur {total}")
+            elif faits >= total:
+                signaler(f"{annonce} : je redemande {len(groupe)} candidat(s) oublié(s)")
+            else:
+                signaler(annonce)
+            faits += len(groupe)
         entree = {"criteres": noms, "candidats": [
             {"cv_id": c["cv_id"], "cv": texte_de(c)[:LONGUEUR_MAX_CV]} for c in groupe]}
         try:
@@ -304,7 +325,7 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=lamb
     return resultats, len(rates - set(resultats))
 
 
-def classer(criteres: list, candidats: list, villes: dict, chercher_passages, demander_ia) -> tuple:
+def classer(criteres: list, candidats: list, villes: dict, chercher_passages, demander_ia, signaler=_rien) -> tuple:
     """
     Classe les candidats selon les critères. Rend (les candidats qui remplissent au moins un critère,
     le nombre de candidats que l'IA n'a pas pu vérifier).
@@ -320,12 +341,18 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
     #    Seuls les candidats qui ont le métier (au moins en partie) restent : le reste n'est regardé que pour eux.
     verdicts_metier = {}
     if metiers:
-        verdicts_metier, rates = verifier_par_ia(metiers, list(par_id.values()), demander_ia,
-                                                 texte_de=carte_metier, par_appel=CARTES_PAR_APPEL, consigne=CONSIGNE_CARTE)
+        verdicts_metier, rates = verifier_par_ia(
+            metiers, list(par_id.values()), demander_ia, texte_de=carte_metier, par_appel=CARTES_PAR_APPEL,
+            consigne=CONSIGNE_CARTE, signaler=signaler,
+            annonce=f"Je vérifie le métier {_liste([m['critere'] for m in metiers])} de {len(par_id)} candidat(s)")
         non_verifies += rates
         par_id = {cv_id: cand for cv_id, cand in par_id.items()
                   if any(verdicts_metier.get(cv_id, {}).get(m["critere"], {}).get("statut", "absent") != "absent"
                          for m in metiers)}
+        signaler(f"{len(par_id)} candidat(s) ont le métier demandé" if par_id else "Aucun candidat n'a le métier demandé")
+
+    if calcules and par_id:
+        signaler(f"Je calcule {_liste([c['critere'] for c in calcules])} pour {len(par_id)} candidat(s)")
 
     # 2. Les critères calculés (Python, sans IA), pour les candidats restants
     details = {cv_id: {c["critere"]: verifier_par_calcul(c, cand, villes) for c in calcules}
@@ -342,6 +369,8 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
     lus = metiers + textes
     proximite = {cv_id: 0.0 for cv_id in par_id}
     if lus and par_id:
+        if textes:
+            signaler(f"Je cherche dans tous les CV les passages proches de {_liste([c['critere'] for c in textes])}")
         for critere, vecteur in zip(textes, calculer_embeddings([c["critere"] for c in textes])):
             meilleure = {}
             for ligne in chercher_passages(vecteur):
@@ -354,7 +383,9 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
         def promesse(cv_id):
             return sum(POINTS[d["statut"]] for d in details[cv_id].values()) + proximite[cv_id]
         a_verifier = sorted(par_id.values(), key=lambda c: -promesse(c["cv_id"]))
-        verifies, rates = verifier_par_ia(lus, a_verifier[:NB_CANDIDATS_VERIFIES], demander_ia)
+        a_lire = a_verifier[:NB_CANDIDATS_VERIFIES]
+        verifies, rates = verifier_par_ia(lus, a_lire, demander_ia, signaler=signaler,
+                                          annonce=f"Je lis le CV entier de {len(a_lire)} candidat(s)")
         non_verifies += rates
         for cv_id in details:
             for c in metiers:      # le verdict sur le CV entier remplace celui de la carte, s'il existe
@@ -365,6 +396,8 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
                 details[cv_id][c["critere"]] = {"critere": c["critere"], **v}
 
     # Le score, calculé par Python
+    if par_id:
+        signaler("Je calcule les scores et je classe les candidats")
     resultats = []
     for cv_id, cand in par_id.items():
         detail = [details[cv_id][c["critere"]] for c in criteres]
@@ -419,20 +452,28 @@ def charger_candidats(supabase) -> list:
             for c in cvs if c["id"] in fiche_par_cv]
 
 
-def rechercher(messages: list, supabase, demander_ia) -> dict:
-    """La recherche d'un recruteur : rend le message de l'agent, les critères et les candidats classés."""
+def rechercher(messages: list, supabase, demander_ia, signaler=_rien) -> dict:
+    """
+    La recherche d'un recruteur : rend le message de l'agent, les critères et les candidats classés.
+    signaler(texte) annonce chaque étape au moment où elle commence (le site l'affiche sous le sablier).
+    """
+    signaler("Je lis votre demande" if len(messages) == 1 else "Je relis votre demande avec votre précision")
     criteres, message = decouper_criteres(messages, demander_ia)
+    if criteres:
+        signaler(f"J'ai compris {len(criteres)} critère(s) : {_liste([c['critere'] for c in criteres])}")
     if not criteres:
         return {"message": message or "Je n'ai pas compris ce que vous recherchez. Pouvez-vous reformuler ?",
                 "criteres": [], "resultats": [], "avertissement": None}
+    signaler("Je charge les CV publiés")
     candidats = charger_candidats(supabase)
+    signaler(f"{len(candidats)} CV publiés à examiner")
     lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
     villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
 
     def chercher_passages(vecteur):
         return supabase.rpc("passages_proches", {"vecteur": vecteur, "nombre": NB_PASSAGES_PAR_CRITERE}).execute().data or []
 
-    resultats, non_verifies = classer(criteres, candidats, villes, chercher_passages, demander_ia)
+    resultats, non_verifies = classer(criteres, candidats, villes, chercher_passages, demander_ia, signaler)
     print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s), {non_verifies} non vérifié(s)")
     # Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché
     avertissement = (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
