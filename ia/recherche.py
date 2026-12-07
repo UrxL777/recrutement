@@ -59,6 +59,7 @@ Pour chaque candidat, tu reçois le texte de son CV. Pour chaque critère, répo
 - "statut" : "trouve" si le CV dit ce que le critère demande, même avec une nuance (« un peu », « parfois ») ; "partiel" seulement pour un niveau plus faible que demandé (une langue en notions quand on demande « courant ») ou une information qui le laisse supposer sans le dire ; "absent" si le CV n'en parle pas, dit le contraire, ou parle d'autre chose ;
 Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
+- "explication" : pour le recruteur, une vraie phrase en français correct (sans deux-points, sans liste), null si le statut est "absent". Elle cite TOUTE la partie du CV qui contient la réponse (toutes ses compétences, toutes ses langues, tous ses permis…) et entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Python**, Spark, Airflow, Kafka, SQL, dbt et Docker. », « Elle a des compétences en pédagogie, en GeoGebra, en Arduino et en **Excel**. », « Il parle français, **dioula** et malinké. », « Il a le permis B et le permis **C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
 Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Un intitulé de poste seul ne prouve pas une action : « Directrice », « Chef de projet », « Chef d'atelier » laissent supposer qu'on encadre une équipe sans le dire : "partiel". Pour "trouve", il faut une phrase qui dit l'action (« Encadrement de 4 apprentis »). Une équipe chiffrée sous un poste de chef (« Équipe de 10 cuisiniers » sous « Cheffe de cuisine ») dit l'action : "trouve".
@@ -67,7 +68,7 @@ Le masculin et le féminin, le singulier et le pluriel d'un même mot comptent p
 Lis le sens exact : une négation (« ne… pas », « pas du tout », « sans ») ou une information opposée contredit le critère, et le statut est alors "absent". Un mot qui ressemble au critère sans avoir le même sens ne compte pas. Ne déduis pas un critère d'une information qui ne le prouve pas : ne pas manger de porc ne dit pas si quelqu'un est végétarien ou non.
 Le recruteur peut chercher n'importe quoi, même une information personnelle ou inhabituelle : réponds seulement d'après ce qui est écrit dans le CV.
 Ne te fie qu'au CV et n'invente rien.
-Réponds uniquement en JSON : {"candidats": [{"cv_id": 0, "criteres": [{"critere": "...", "statut": "...", "preuve": null}]}]}"""
+Réponds uniquement en JSON : {"candidats": [{"cv_id": 0, "criteres": [{"critere": "...", "statut": "...", "preuve": null, "explication": null}]}]}"""
 
 
 def normaliser(texte) -> str:
@@ -375,11 +376,13 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 statut = v.get("statut") if v.get("statut") in POINTS else "absent"
                 preuve = str(v.get("preuve") or "").strip(" -•*·\t\n") or None
                 # Contrôle Python : la preuve doit être écrite dans le CV
+                explication = str(v.get("explication") or "").strip() or None
                 if statut != "absent" and (not preuve or normaliser(preuve) not in textes_cv[cv_id]):
-                    statut, preuve = ("partiel" if statut == "trouve" else "absent"), None
-                elif preuve and texte_de is fiche_resume:
-                    preuve = avec_rubrique(preuve, texte_de(next(c for c in groupe if c["cv_id"] == cv_id)))
-                resultats.setdefault(cv_id, {})[v["critere"]] = {"statut": statut, "preuve": preuve}
+                    statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
+                elif preuve:      # « Excel » → « Compétences : Excel », même trouvé dans le reste du CV
+                    preuve = avec_rubrique(preuve, fiche_resume(next(c for c in groupe if c["cv_id"] == cv_id)))
+                resultats.setdefault(cv_id, {})[v["critere"]] = {"statut": statut, "preuve": preuve,
+                                                                "explication": explication if statut != "absent" else None}
         # Un candidat oublié par l'IA dans sa réponse lui est redemandé une fois
         oublies = [c for c in groupe if c["cv_id"] not in resultats]
         if oublies and not deja_redemande:
