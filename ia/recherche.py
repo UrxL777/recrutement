@@ -377,7 +377,9 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 preuve = str(v.get("preuve") or "").strip(" -•*·\t\n") or None
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 explication = str(v.get("explication") or "").strip() or None
-                traduction = str(v.get("traduction") or "").strip() or None
+                traduction = str(v.get("traduction") or "").strip(" «»\"") or None
+                if traduction and re.sub(r"[^a-z0-9]", "", normaliser(traduction)) == re.sub(r"[^a-z0-9]", "", normaliser(preuve)):
+                    traduction = None      # preuve déjà en français : la « traduction » serait une simple copie
                 if statut != "absent" and (not preuve or not preuve_ecrite(preuve, textes_cv[cv_id])):
                     print(f"[PREUVE REFUSÉE] CV {cv_id}, « {v['critere']} » : {preuve!r}")
                     statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
