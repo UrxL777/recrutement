@@ -42,11 +42,12 @@ export function ageDe(fiche) {
   return fiche.age ?? null
 }
 
-// « Conseiller Clientèle chez Prudential Belife (4 mois) »
+// « Conseiller Clientèle chez Prudential Belife (4 mois) : accueil des clients ; suivi des contrats »
 function texteExperience(x) {
   let texte = x.poste + (x.entreprise ? ` chez ${x.entreprise}` : '')
   if (x.duree != null) texte += ` (${dureeLisible(x.duree)})`
   else if (x.periode) texte += ` (${x.periode})`
+  if (x.missions?.length) texte += ` : ${x.missions.join(' ; ')}`   // ses missions, écrites sous le poste
   return texte
 }
 
