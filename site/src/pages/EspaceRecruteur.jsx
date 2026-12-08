@@ -1,7 +1,7 @@
 // L'espace recruteur, en trois onglets (comme la maquette validée) :
 //   1. Rechercher : le recruteur écrit ce qu'il cherche ; le serveur IA (/rechercher) rend les candidats classés,
 //      avec, pour chaque critère, la phrase d'explication de l'IA (les mots qui répondent à la recherche, entourés
-//      de ** par l'IA, sont mis en valeur), puis ses autres compétences (« qui pourraient vous intéresser ») ; le texte exact du CV reste vérifié par le serveur. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
+//      de ** par l'IA, sont mis en valeur ; pour un CV dans une autre langue : la phrase du CV puis sa traduction entre guillemets), puis ses autres compétences (« qui pourraient vous intéresser ») ; le texte exact du CV reste vérifié par le serveur. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
 //      Une seule barre de recherche (comme LinkedIn) : pour chercher autre chose, on réécrit et on relance.
 //      Pendant la recherche, le sablier affiche les étapes envoyées en direct par le serveur.
 //      Barre vide : le bouton reste cliquable mais ne lance rien ; un message dit quoi remplir.
@@ -141,7 +141,10 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
               title={(CRITERE[c.statut] || CRITERE.absent).texte} aria-label={(CRITERE[c.statut] || CRITERE.absent).texte}>{(CRITERE[c.statut] || CRITERE.absent).icone}</span>
             <span>
             <span className="font-medium">{c.critere}</span>
-            {c.explication ? (
+            {c.traduction && c.preuve ? (
+              // CV dans une autre langue : la phrase du CV telle quelle, puis sa traduction entre guillemets
+              <span className="text-slate-700"> : <mark className="rounded bg-or/25 px-0.5 font-semibold text-marine">{c.preuve}</mark> « {c.traduction} »</span>
+            ) : c.explication ? (
               <span className="text-slate-700"> : <Explication texte={c.explication} /></span>
             ) : (
               <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »`
