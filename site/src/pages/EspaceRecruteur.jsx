@@ -32,7 +32,7 @@ function Explication({ texte }) {
     i % 2 ? <mark key={i} className="rounded bg-or/25 px-0.5 font-semibold text-marine">{morceau}</mark> : morceau)
 }
 // Les autres compétences du candidat (celles que les phrases ne citent pas encore), en une phrase :
-// « Il a aussi des compétences en A, B et C, qui pourraient vous intéresser. »
+// « Il a aussi des compétences en A, B et C, qui pourraient vous intéresser. » (5 au maximum, puis « … »)
 const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 function autresCompetences(r) {
   const phrases = sansAccents(r.criteres.map((c) => c.explication || '').join(' '))
@@ -40,7 +40,9 @@ function autresCompetences(r) {
   if (!autres.length) return null
   const premiere = r.criteres.map((c) => c.explication || '').find((t) => /^(Il|Elle)\b/.test(t))
   const sujet = premiere ? premiere.split(' ')[0] : 'Ce profil'
-  const liste = autres.length > 1 ? `${autres.slice(0, -1).join(', ')} et ${autres.at(-1)}` : autres[0]
+  const cites = autres.slice(0, 5)        // 5 au maximum, pour garder la carte courte
+  const liste = autres.length > 5 ? `${cites.join(', ')}…`
+    : cites.length > 1 ? `${cites.slice(0, -1).join(', ')} et ${cites.at(-1)}` : cites[0]
   return `${sujet} a aussi des compétences en ${liste}, qui pourraient vous intéresser.`
 }
 

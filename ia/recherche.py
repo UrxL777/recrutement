@@ -23,14 +23,14 @@ sous le sablier, comme un compte rendu en direct.
 
 L'historique (table recherches) : chaque recherche y est enregistrée (qui, ce qu'il a tapé, ce que l'agent a compris,
 les résultats, la date à la seconde). Avant de relire les CV, on y regarde : si la même demande a déjà été faite
-et qu'aucun CV n'a été publié depuis, son résultat est repris tel quel, sans IA (aucun token dépensé).
+il y a moins de 30 jours et qu'aucun CV n'a été publié depuis, son résultat est repris tel quel, sans IA (aucun token dépensé).
 Si des CV ont été publiés (ou des fiches corrigées) depuis, l'IA ne lit QUE ceux-là, et leurs candidats sont
 classés avec les anciens résultats : personne n'est oublié, et les CV déjà lus ne coûtent rien.
 """
 import json
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from analyse import calculer_embeddings
 
@@ -41,6 +41,7 @@ LONGUEUR_MAX_CV = 3000         # caractères du résumé envoyés à l'IA pour c
 CANDIDATS_PAR_APPEL = 5        # candidats vérifiés en un seul appel à l'IA
 CARTES_PAR_APPEL = 30          # cartes « métier » (quelques lignes chacune) vérifiées en un seul appel
 NB_RESULTATS = 20
+REPRISE_MAX = timedelta(days=30)   # un résultat de l'historique n'est repris que s'il a moins de 30 jours
 TYPES = ("experience_min", "age_min", "age_max", "lieu", "metier", "texte")
 TYPES_LUS = ("metier", "texte")   # les critères vérifiés par l'IA dans le texte du CV
 POINTS = {"trouve": 1.0, "partiel": 0.5, "absent": 0.0}
@@ -635,10 +636,14 @@ def _instant(valeur) -> datetime:
 
 
 def recherche_precedente(supabase, texte: str) -> dict | None:
-    """La dernière recherche complète faite avec la même demande (None s'il n'y en a pas)."""
+    """
+    La dernière recherche complète faite avec la même demande, il y a moins de 30 jours (None sinon) :
+    au-delà, la recherche est refaite en entier (les règles de l'IA ont pu s'améliorer depuis).
+    """
+    limite = (datetime.now(timezone.utc) - REPRISE_MAX).isoformat()
     try:
         lignes = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
-            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete") \
+            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete").gt("cree_le", limite) \
             .order("cree_le", desc=True).limit(1).execute().data or []
     except Exception as e:
         print(f"[HISTORIQUE] lecture impossible : {str(e)[:150]}")
