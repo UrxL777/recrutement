@@ -4,9 +4,10 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import Logo from '../composants/Logo'
-import { IconeCadenas, IconeValider } from '../composants/Icones'
+import { IconeValider } from '../composants/Icones'
+import ChampMotDePasse from '../composants/ChampMotDePasse'
 
-const champ = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pl-10 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
+const champ = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
 
 export default function NouveauMotDePasse({ onTermine }) {
   const [mdp, setMdp] = useState('')
@@ -28,10 +29,7 @@ export default function NouveauMotDePasse({ onTermine }) {
 
   const ligne = (valeur, changer, texte, auto) => (
     <label className="grid gap-1.5 text-sm font-semibold">{texte}
-      <span className="relative block">
-        <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"><IconeCadenas /></span>
-        <input required type="password" minLength={6} autoComplete={auto} value={valeur} onChange={(e) => changer(e.target.value)} className={champ} />
-      </span>
+      <ChampMotDePasse required minLength={6} autoComplete={auto} value={valeur} onChange={(e) => changer(e.target.value)} className={champ} />
     </label>
   )
 
