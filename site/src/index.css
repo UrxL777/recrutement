@@ -43,3 +43,10 @@ h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
 .etape-entre { animation: etape-entre .35s ease-out; }
 @keyframes etape-entre { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .points-attente::after { animation: none; content: '…'; } .etape-entre { animation: none; } }
+
+/* Le haut de page des espaces (ordinateur) : les photos à droite, en couleur ; leur bord gauche se fond dans le bleu marine,
+   le haut est un peu assombri pour que le menu reste lisible */
+.photo-fondue { position: absolute; inset: 0 0 0 auto; width: 58%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%); mask-image: linear-gradient(90deg, transparent 0%, #000 38%); }
+.photo-fondue::after { content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(11,31,68,.75) 0%, rgba(11,31,68,0) 22%, rgba(11,31,68,0) 75%, rgba(11,31,68,.45) 100%); }

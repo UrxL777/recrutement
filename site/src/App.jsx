@@ -5,9 +5,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { supabase } from './supabase'
 import Connexion from './pages/Connexion'
 import NouveauMotDePasse from './pages/NouveauMotDePasse'
-import Logo from './composants/Logo'
-import BandeauInstallation, { ouvrirInstallation } from './composants/BandeauInstallation'
-import { IconeTelecharger } from './composants/Icones'
+import BandeauInstallation from './composants/BandeauInstallation'
 import EspaceCandidat from './pages/EspaceCandidat'
 import EspaceRecruteur from './pages/EspaceRecruteur'
 
@@ -25,30 +23,6 @@ function ErreurProfil({ texte, onReessayer }) {
         <button onClick={() => supabase.auth.signOut()} className="rounded-lg border border-slate-300 px-4 py-2">Se déconnecter</button>
       </div>
     </div>
-  )
-}
-
-function Entete({ profil }) {
-  return (
-    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-        <span className="hidden sm:inline-flex"><Logo slogan /></span>
-        <span className="sm:hidden"><Logo /></span>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="hidden leading-tight text-slate-700 sm:block">
-            {profil.prenom} {profil.nom}
-            <span className="block text-xs text-slate-500">{profil.role === 'recruteur' ? `Recruteur${profil.entreprise ? ' · ' + profil.entreprise : ''}` : 'Candidat'}</span>
-          </span>
-          <button onClick={ouvrirInstallation} title="Installer l'application" aria-label="Installer l'application"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-principal hover:bg-ciel-pale">
-            <IconeTelecharger /><span className="hidden md:inline">Installer l'application</span>
-          </button>
-          <button onClick={() => supabase.auth.signOut()} className="rounded-xl border border-slate-200 px-3 py-1.5 hover:bg-ciel-pale">
-            Déconnexion
-          </button>
-        </div>
-      </div>
-    </header>
   )
 }
 
@@ -106,16 +80,12 @@ function Pages() {
   // 3. La bonne page selon le rôle
   const accueil = profil.role === 'recruteur' ? '/recruteur' : '/candidat'
   return (
-    <>
-      <Entete profil={profil} />
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <Routes>
-          {profil.role === 'candidat' && <Route path="/candidat" element={<EspaceCandidat profil={profil} />} />}
-          {profil.role === 'recruteur' && <Route path="/recruteur" element={<EspaceRecruteur profil={profil} />} />}
-          <Route path="*" element={<Navigate to={accueil} replace />} />
-        </Routes>
-      </main>
-    </>
+    // chaque espace a son propre cadre (haut de page, menu, pied de page) : composants/CadreEspace.jsx
+    <Routes>
+      {profil.role === 'candidat' && <Route path="/candidat" element={<EspaceCandidat profil={profil} />} />}
+      {profil.role === 'recruteur' && <Route path="/recruteur" element={<EspaceRecruteur profil={profil} />} />}
+      <Route path="*" element={<Navigate to={accueil} replace />} />
+    </Routes>
   )
 }
 
