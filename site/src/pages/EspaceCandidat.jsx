@@ -1,4 +1,6 @@
-// L'espace candidat, en trois onglets (comme la maquette validée) :
+// L'espace candidat, dans le cadre commun (CadreEspace : haut de page, menu, pied de page), comme la maquette validée.
+// Sur ordinateur, il s'ouvre sur l'accueil (AccueilEspace : comment ça marche, raccourcis) ; sur téléphone, directement sur Mon CV.
+// Puis trois onglets :
 //   1. Mon CV : déposer → l'IA lit le CV (/preparer-cv, rien n'est enregistré) → vérifier la fiche → « Publier mon CV »
 //      (/publier-cv). Une fois publié : un bloc compact (Voir mon CV, Voir ma fiche, Mettre à jour mon CV)
 //   2. Offres reçues : les offres des recruteurs (table contacts, statut en_attente) ; Accepter ou Refuser
@@ -12,7 +14,9 @@ import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
 import { useNavigationEspace } from '../composants/navigationEspace'
 import Assistant from '../composants/Assistant'
-import Onglets, { ICONES } from '../composants/Onglets'
+import { ICONES } from '../composants/Onglets'
+import CadreEspace, { useEcranLarge } from '../composants/CadreEspace'
+import AccueilEspace from '../composants/AccueilEspace'
 import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import { effacerBrouillon, garderBrouillon, lireBrouillon } from '../composants/brouillon'
@@ -309,7 +313,8 @@ function MonCv({ profil, offres, candidatures, allerA }) {
 
   return (
     <div>
-      <h1 className="mb-1 flex items-center gap-2.5 text-2xl font-bold">Bonjour {profil.prenom} <MainSalut /></h1>
+      {/* sur ordinateur, le bonjour est dans le haut de page bleu marine */}
+      <h1 className="mb-1 flex items-center gap-2.5 text-2xl font-bold sm:hidden">Bonjour {profil.prenom} <MainSalut /></h1>
       <p className="mb-6 text-slate-600">{publie ? 'Votre CV est en ligne : les recruteurs vous trouvent grâce à tout son contenu.' : "Déposez votre CV : il est lu et rangé en fiche. Rien n'est publié avant votre accord."}</p>
 
       {montrerDepot && <Depot onFichier={deposer} dejaUnCv={Boolean(publie)} occupe={Boolean(occupe)} champFichier={champFichier} />}
@@ -444,7 +449,9 @@ function OffresRecues({ offres, refusees, onRepondu }) {
 
 // ── L'espace candidat : les trois onglets ──
 export default function EspaceCandidat({ profil }) {
-  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace('cv')   // dans l'adresse : « Retour » marche
+  const large = useEcranLarge()   // sur ordinateur, l'espace s'ouvre sur l'accueil ; sur téléphone, directement sur Mon CV
+  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace(large ? 'accueil' : 'cv')   // dans l'adresse : « Retour » marche
+  const vu = onglet === 'accueil' && !large ? 'cv' : onglet   // pas d'accueil sur téléphone
   const [contacts, setContacts] = useState([])
   const [nonLus, setNonLus] = useState({})     // contact_id → nombre de messages reçus non lus
 
@@ -482,18 +489,34 @@ export default function EspaceCandidat({ profil }) {
     statut: STATUTS[c.statut], nonLu: nonLus[c.id] || 0, quand: dateCourte(c.mis_a_jour_le), contact: c,
   }))
 
+  const enCours = candidatures.filter((c) => c.statut !== 'non_retenu').length
   return (
-    <div className="pb-20 sm:pb-0">
-      <Onglets actif={onglet} onChanger={allerA} onglets={[
+    <CadreEspace profil={profil} actif={vu} onChanger={allerA}
+      menu={[
         { id: 'cv', texte: 'Mon CV', icone: ICONES.cv, teinte: 'bleu' },
         { id: 'offres', texte: 'Offres reçues', icone: ICONES.offres, teinte: 'ambre', nb: offres.filter((o) => !o.lu).length },
         { id: 'candidatures', texte: 'Mes candidatures', icone: ICONES.candidatures, teinte: 'vert', nb: nbMessages },
-      ]} />
+      ]}
+      entetes={{
+        accueil: [`Bonjour ${profil.prenom}, les recruteurs viennent à vous`, 'Déposez votre CV une seule fois. Les recruteurs vous trouvent et vous envoient leurs offres : vous n\'avez plus à postuler partout.'],
+        cv: ['Mon CV', 'Votre CV, résumé par l\'IA. Vérifiez-le, corrigez-le, puis publiez-le.'],
+        offres: ['Offres reçues', 'Des recruteurs ont trouvé votre CV et vous proposent un poste. Acceptez pour discuter avec eux.'],
+        candidatures: ['Mes candidatures', 'Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.'],
+      }}
+      accueil={{ bouton: 'Mon CV', onBouton: () => allerA('cv') }}>
+      {/* L'accueil : sur ordinateur seulement */}
+      <div hidden={vu !== 'accueil'}>
+        <AccueilEspace role="candidat" onAller={allerA} bouton="Mon CV" onBouton={() => allerA('cv')}
+          chiffres={{
+            offres: offres.length ? `${offres.length} offre${offres.length > 1 ? 's' : ''} en attente` : 'Aucune offre pour le moment',
+            candidatures: enCours ? `${enCours} en cours` : 'Aucune candidature pour le moment',
+          }} />
+      </div>
       {/* Les trois onglets restent en place (seul l'onglet choisi est visible) : en passant de l'un à l'autre,
           rien n'est rechargé ni perdu (CV déposé, fiche à vérifier, message en cours d'écriture…) */}
-      <div hidden={onglet !== 'cv'}><MonCv profil={profil} offres={offres.length} candidatures={candidatures.filter((c) => c.statut !== 'non_retenu').length} allerA={allerA} /></div>
-      <div hidden={onglet !== 'offres'}><OffresRecues offres={offres} refusees={refusees} onRepondu={apresReponse} /></div>
-      <div hidden={onglet !== 'candidatures'}>
+      <div hidden={vu !== 'cv'}><MonCv profil={profil} offres={offres.length} candidatures={candidatures.filter((c) => c.statut !== 'non_retenu').length} allerA={allerA} /></div>
+      <div hidden={vu !== 'offres'}><OffresRecues offres={offres} refusees={refusees} onRepondu={apresReponse} /></div>
+      <div hidden={vu !== 'candidatures'}>
         <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-emerald-100 text-emerald-600" titre="Mes candidatures">Les offres que vous avez acceptées. Cliquez sur une candidature pour discuter avec le recruteur.</TitrePage>
         <Messagerie moi={profil.id} conversations={conversations} ouverte={ouverte} onOuvrir={ouvrir} onFermer={fermer}
           vide="Aucune candidature pour le moment. Acceptez une offre reçue pour discuter avec le recruteur."
@@ -502,6 +525,6 @@ export default function EspaceCandidat({ profil }) {
           peutEcrire={(c) => c.contact.statut !== 'non_retenu'} />
       </div>
       <Assistant profil={profil} masquer={!!ouverte} />
-    </div>
+    </CadreEspace>
   )
 }

@@ -37,10 +37,11 @@ export const IconeCarrePlus = (p) => <Svg {...p}><rect x="3" y="3" width="18" he
 export const IconeTelecharger = (p) => <Svg {...p}><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 21h14" /></Svg>
 export const IconeEcranInstaller = (p) => <Svg {...p}><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4M12 7v6M9.5 10.5L12 13l2.5-2.5" /></Svg>
 
-// Un titre de page : l'icône dans une pastille colorée, le titre et la phrase d'explication
+// Un titre de page : l'icône dans une pastille colorée, le titre et la phrase d'explication.
+// Sur téléphone seulement : sur ordinateur, le titre est dans le haut de page bleu marine (CadreEspace.jsx).
 export function TitrePage({ icone, couleur = 'bg-ciel text-principal', titre, children }) {
   return (
-    <div className="mb-6 flex items-start gap-3.5">
+    <div className="mb-6 flex items-start gap-3.5 sm:hidden">
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${couleur}`}>{icone}</span>
       <div className="min-w-0">
         <h1 className="text-2xl font-bold">{titre}</h1>
