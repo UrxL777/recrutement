@@ -1,7 +1,7 @@
 // L'espace recruteur, en trois onglets (comme la maquette validée) :
 //   1. Rechercher : le recruteur écrit ce qu'il cherche ; le serveur IA (/rechercher) rend les candidats classés,
 //      avec, pour chaque critère, la phrase d'explication de l'IA (les mots qui répondent à la recherche, entourés
-//      de ** par l'IA, sont mis en valeur) ; le texte exact du CV reste vérifié par le serveur. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
+//      de ** par l'IA, sont mis en valeur), puis ses autres compétences (« qui pourraient vous intéresser ») ; le texte exact du CV reste vérifié par le serveur. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
 //      Une seule barre de recherche (comme LinkedIn) : pour chercher autre chose, on réécrit et on relance.
 //      Pendant la recherche, le sablier affiche les étapes envoyées en direct par le serveur.
 //      Barre vide : le bouton reste cliquable mais ne lance rien ; un message dit quoi remplir.
@@ -31,6 +31,19 @@ function Explication({ texte }) {
   return texte.split(/\*\*(.+?)\*\*/g).map((morceau, i) =>
     i % 2 ? <mark key={i} className="rounded bg-or/25 px-0.5 font-semibold text-marine">{morceau}</mark> : morceau)
 }
+// Les autres compétences du candidat (celles que les phrases ne citent pas encore), en une phrase :
+// « Il a aussi des compétences en A, B et C, qui pourraient vous intéresser. »
+const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+function autresCompetences(r) {
+  const phrases = sansAccents(r.criteres.map((c) => c.explication || '').join(' '))
+  const autres = (r.fiche?.competences || []).filter((x) => typeof x === 'string' && x && !phrases.includes(sansAccents(x)))
+  if (!autres.length) return null
+  const premiere = r.criteres.map((c) => c.explication || '').find((t) => /^(Il|Elle)\b/.test(t))
+  const sujet = premiere ? premiere.split(' ')[0] : 'Ce profil'
+  const liste = autres.length > 1 ? `${autres.slice(0, -1).join(', ')} et ${autres.at(-1)}` : autres[0]
+  return `${sujet} a aussi des compétences en ${liste}, qui pourraient vous intéresser.`
+}
+
 const champ = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel'
 const bouton = 'inline-flex items-center gap-2 rounded-xl bg-principal px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-200 hover:bg-principal-fonce disabled:opacity-50'
 const boutonClair = 'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium hover:border-blue-200 hover:bg-ciel-pale'
@@ -127,16 +140,17 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
             <span>
             <span className="font-medium">{c.critere}</span>
             {c.explication ? (
-              <>
-                <span className="text-slate-700"> : <Explication texte={c.explication} /></span>
-              </>
+              <span className="text-slate-700"> : <Explication texte={c.explication} /></span>
             ) : (
-              <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »` : 'non mentionné dans le CV'}</span>
+              <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »`
+                : c.statut === 'partiel' ? 'le CV le laisse supposer, sans le dire clairement' : 'non mentionné dans le CV'}</span>
             )}
             </span>
           </li>
         ))}
       </ul>
+
+      {autresCompetences(r) && <p className="mt-3 text-sm text-slate-600">{autresCompetences(r)}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button onClick={() => ouvrirCv(r.chemin_stockage).catch((e) => onErreur(e.message))} className={boutonClair}><span className="text-blue-600"><IconeOeil /></span>Voir le CV</button>

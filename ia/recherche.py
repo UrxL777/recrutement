@@ -59,7 +59,7 @@ Pour chaque candidat, tu reçois le texte de son CV. Pour chaque critère, répo
 - "statut" : "trouve" si le CV dit ce que le critère demande, même avec une nuance (« un peu », « parfois ») ; "partiel" seulement pour un niveau plus faible que demandé (une langue en notions quand on demande « courant ») ou une information qui le laisse supposer sans le dire ; "absent" si le CV n'en parle pas, dit le contraire, ou parle d'autre chose ;
 Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
-- "explication" : pour le recruteur, une vraie phrase en français correct (sans deux-points, sans liste), null si le statut est "absent". Elle cite TOUTE la partie du CV qui contient la réponse (toutes ses compétences, toutes ses langues, tous ses permis…) et entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Python**, Spark, Airflow, Kafka, SQL, dbt et Docker. », « Elle a des compétences en pédagogie, en GeoGebra, en Arduino et en **Excel**. », « Il parle français, **dioula** et malinké. », « Il a le permis B et le permis **C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
+- "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par « Il » ou « Elle » et entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Excel**. », « Il parle **dioula**, sa langue maternelle. », « Il a le **permis C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
 Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Un intitulé de poste seul ne prouve pas une action : « Directrice », « Chef de projet », « Chef d'atelier » laissent supposer qu'on encadre une équipe sans le dire : "partiel". Pour "trouve", il faut une phrase qui dit l'action (« Encadrement de 4 apprentis »). Une équipe chiffrée sous un poste de chef (« Équipe de 10 cuisiniers » sous « Cheffe de cuisine ») dit l'action : "trouve".
@@ -76,6 +76,20 @@ def normaliser(texte) -> str:
     texte = unicodedata.normalize("NFD", str(texte or "").lower())
     texte = "".join(c for c in texte if unicodedata.category(c) != "Mn")
     return re.sub(r"\s+", " ", texte).strip()
+
+
+def preuve_ecrite(preuve: str, texte_normalise: str) -> bool:
+    """
+    La preuve est-elle écrite dans le texte lu ? Mot pour mot, ou, pour une liste recopiée avec un petit écart
+    (« Compétences : QGIS, Excel » alors que le résumé dit « QGIS, Certification, Excel »), chaque morceau.
+    """
+    p = normaliser(preuve)
+    if p in texte_normalise:
+        return True
+    morceaux = [m.strip(" .;") for m in re.split(r"[,;]| : | et ", p) if m.strip(" .;")]
+    if len(morceaux) > 1 and ":" in morceaux[0]:
+        morceaux[0] = morceaux[0].split(":", 1)[1].strip()
+    return len(morceaux) > 1 and all(m in texte_normalise for m in morceaux if m)
 
 
 # ─── 1. L'IA découpe la demande en critères ───────────────────────────────────
@@ -377,7 +391,7 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 preuve = str(v.get("preuve") or "").strip(" -•*·\t\n") or None
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 explication = str(v.get("explication") or "").strip() or None
-                if statut != "absent" and (not preuve or normaliser(preuve) not in textes_cv[cv_id]):
+                if statut != "absent" and (not preuve or not preuve_ecrite(preuve, textes_cv[cv_id])):
                     statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
                 elif preuve:      # « Excel » → « Compétences : Excel », même trouvé dans le reste du CV
                     preuve = avec_rubrique(preuve, fiche_resume(next(c for c in groupe if c["cv_id"] == cv_id)))
@@ -484,7 +498,8 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
                 for t in textes:
                     avant = details[c["cv_id"]][t["critere"]]
                     v = complements.get(c["cv_id"], {}).get(t["critere"])
-                    if v and POINTS[v["statut"]] > POINTS[avant["statut"]]:
+                    if v and (POINTS[v["statut"]] > POINTS[avant["statut"]]
+                              or (v["statut"] == avant["statut"] != "absent" and v.get("preuve") and not avant.get("preuve"))):
                         details[c["cv_id"]][t["critere"]] = {"critere": t["critere"], **v}
 
     # Le score, calculé par Python
