@@ -10,6 +10,7 @@ import { supabase } from '../supabase'
 import Logo from '../composants/Logo'
 import { ouvrirInstallation } from '../composants/BandeauInstallation'
 import { IconeBouclier, IconeCadeau, IconeCadenas, IconeDocument, IconeEntreprise, IconeFleche, IconeGlobe, IconeLieu, IconeMail, IconePersonne, IconeTelecharger, IconeValider, MainSalut } from '../composants/Icones'
+import ChampMotDePasse from '../composants/ChampMotDePasse'
 
 const TRADUCTIONS = [
   [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
@@ -202,7 +203,7 @@ export default function Connexion() {
                 <label className="grid gap-1.5 text-sm font-semibold">Adresse e-mail
                   <Champ icone={<IconeMail />} required type="email" autoComplete="email" placeholder="vous@exemple.com" value={form.email} onChange={changer('email')} /></label>
                 <label className="grid gap-1.5 text-sm font-semibold">Mot de passe
-                  <Champ icone={<IconeCadenas />} required type="password" autoComplete="current-password" placeholder="Votre mot de passe" value={form.mdp} onChange={changer('mdp')} /></label>
+                  <ChampMotDePasse className={champ} required autoComplete="current-password" placeholder="Votre mot de passe" value={form.mdp} onChange={changer('mdp')} /></label>
                 <div className="-mt-1 text-right text-sm"><button type="button" onClick={() => aller('oubli')} className={lien}>Mot de passe oublié ?</button></div>
                 <button disabled={chargement} className={boutonPlein}>{chargement ? 'Connexion…' : <>Se connecter <IconeFleche /></>}</button>
               </form>
@@ -286,7 +287,7 @@ export default function Connexion() {
                   </>
                 )}
                 <label className="grid gap-1.5 text-sm font-semibold">Adresse e-mail<Champ icone={<IconeMail />} required type="email" autoComplete="email" placeholder="vous@exemple.com" value={form.email} onChange={changer('email')} /></label>
-                <label className="grid gap-1.5 text-sm font-semibold">Mot de passe<Champ icone={<IconeCadenas />} required type="password" minLength={6} autoComplete="new-password" placeholder="6 caractères au moins" value={form.mdp} onChange={changer('mdp')} /></label>
+                <label className="grid gap-1.5 text-sm font-semibold">Mot de passe<ChampMotDePasse className={champ} required minLength={6} autoComplete="new-password" placeholder="6 caractères au moins" value={form.mdp} onChange={changer('mdp')} /></label>
                 <button disabled={chargement} className={boutonPlein}>{chargement ? 'Création…' : <><IconeValider />{recruteur ? 'Créer mon compte recruteur' : 'Créer mon compte candidat'}</>}</button>
               </form>
               <p className="mt-6 text-center text-slate-600">Déjà un compte ? <button type="button" onClick={() => aller('connexion')} className={lien}>Se connecter</button></p>
