@@ -56,6 +56,7 @@ Pour chaque candidat, tu reçois le résumé de son CV (métier, postes et missi
 Juge au sens, pas aux mots : une même chose dite autrement compte (« agronome spécialisé dans le cacao » répond à « spécialiste du cacao », « Led a team of 4 engineers » à « a encadré une équipe »), où qu'elle soit dans le résumé (métier, missions, projets, présentation…).
 Mais sois strict sur ce qui est demandé : un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
+- "traduction" : si la preuve n'est pas en français (CV en anglais, en espagnol…), sa traduction en français, courte et fidèle (« Led a team of 4 engineers » → « A dirigé une équipe de 4 ingénieurs ») ; null si la preuve est déjà en français.
 - "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par « Il » ou « Elle », d'après le prénom et le métier du candidat (« Directrice », « Cheffe » : « Elle »), et conjugue à la 3e personne, en français correct (« Je ne bois pas d'alcool » → « Il ne boit **pas d'alcool**. »). Reprends les mots du CV, pas ceux du recruteur (le CV dit « pas d'alcool » et le recruteur « jamais d'alcool » : écris « pas d'alcool »). Termine par un point. Entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Excel**. », « Il parle **dioula**, sa langue maternelle. », « Il a le **permis C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
 Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
@@ -66,7 +67,7 @@ Lis le sens exact : une négation (« ne… pas », « pas du tout », « sans �
 Ne déduis JAMAIS une habitude, un comportement ou une opinion de la religion, de l'origine, de l'ethnie, de la situation familiale ou du sexe (« musulman », « témoin de Jéhovah », « adventiste » ne disent pas si quelqu'un boit de l'alcool, mange du porc ou fume) : c'est un préjugé, et le statut est "absent". Seul compte ce que le candidat a écrit sur cette habitude.
 Le recruteur peut chercher n'importe quoi, même une information personnelle ou inhabituelle : réponds seulement d'après ce qui est écrit dans le CV.
 Ne te fie qu'au CV et n'invente rien.
-Réponds uniquement en JSON : {"candidats": [{"cv_id": 0, "criteres": [{"critere": "...", "statut": "...", "preuve": null, "explication": null}]}]}"""
+Réponds uniquement en JSON : {"candidats": [{"cv_id": 0, "criteres": [{"critere": "...", "statut": "...", "preuve": null, "traduction": null, "explication": null}]}]}"""
 
 
 def normaliser(texte) -> str:
@@ -276,7 +277,8 @@ def avec_rubrique(preuve: str, texte: str) -> str:
     for ligne in texte.split("\n"):
         rubrique, _, contenu = ligne.partition(" : ")
         if contenu and normaliser(preuve) in normaliser(contenu) and not normaliser(preuve).startswith(normaliser(rubrique)):
-            return f"{rubrique} : {preuve}"
+            # seulement pour les listes (compétences, langues…) : une mission ou une présentation se lit seule
+            return preuve if rubrique in ("Poste", "Candidat", "Présentation") else f"{rubrique} : {preuve}"
     return preuve
 
 
@@ -366,12 +368,14 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 preuve = str(v.get("preuve") or "").strip(" -•*·\t\n") or None
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 explication = str(v.get("explication") or "").strip() or None
+                traduction = str(v.get("traduction") or "").strip() or None
                 if statut != "absent" and (not preuve or not preuve_ecrite(preuve, textes_cv[cv_id])):
                     statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
                 elif preuve:      # « Excel » → « Compétences : Excel », même trouvé dans le reste du CV
                     preuve = avec_rubrique(preuve, fiche_resume(next(c for c in groupe if c["cv_id"] == cv_id)))
                 resultats.setdefault(cv_id, {})[v["critere"]] = {"statut": statut, "preuve": preuve,
-                                                                "explication": explication if statut != "absent" else None}
+                                                                "explication": explication if statut != "absent" else None,
+                                                                "traduction": traduction if preuve else None}
         # Un candidat oublié par l'IA dans sa réponse lui est redemandé une fois
         oublies = [c for c in groupe if c["cv_id"] not in resultats]
         if oublies and not deja_redemande:
