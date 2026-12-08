@@ -277,10 +277,6 @@ def _rien(texte: str) -> None:
     """Par défaut, les étapes ne sont annoncées à personne (tests, appels sans site)."""
 
 
-def _liste(noms: list) -> str:
-    return ", ".join(f"« {n} »" for n in noms)
-
-
 def avec_rubrique(preuve: str, texte: str) -> str:
     """« Python » trouvé dans la ligne « Compétences : … » du résumé devient « Compétences : Python » (plus clair)."""
     for ligne in texte.split("\n"):
@@ -341,18 +337,12 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
     noms = [c["critere"] for c in criteres]
     groupes = [a_verifier[d:d + par_appel] for d in range(0, len(a_verifier), par_appel)]
     deja_redemande = False
-    total, faits = len(a_verifier), 0
+    faits = 0
     while groupes:
         groupe = groupes.pop(0)
-        if annonce:      # l'étape annoncée au site, avec l'avancement quand il y a plusieurs groupes
-            if faits < total and len(a_verifier) > par_appel:
-                fin = min(faits + len(groupe), total)
-                signaler(f"{annonce} : {fin if fin == faits + 1 else f'{faits + 1} à {fin}'} sur {total}")
-            elif faits >= total:
-                signaler(f"{annonce} : je redemande {len(groupe)} candidat(s) oublié(s)")
-            else:
-                signaler(annonce)
-            faits += len(groupe)
+        if annonce and not faits:      # l'étape annoncée une seule fois au site, sans décompte des CV
+            signaler(annonce)
+        faits += len(groupe)
         entree = {"criteres": noms, "candidats": [
             {"cv_id": c["cv_id"], "cv": texte_de(c)[:LONGUEUR_MAX_CV]} for c in groupe]}
         try:
@@ -409,7 +399,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
 
     # 1. Ce qui se calcule (Python, sans IA) : expérience, âge, lieu
     if calcules and par_id:
-        signaler(f"Je calcule {_liste([c['critere'] for c in calcules])} pour {len(par_id)} candidat(s)")
+        signaler("Calcul de l'âge, de l'expérience et du lieu")
     details = {cv_id: {c["critere"]: verifier_par_calcul(c, cand, villes) for c in calcules}
                for cv_id, cand in par_id.items()}
 
@@ -418,7 +408,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
         a_lire = list(par_id.values())
         if len(a_lire) > NB_RESUMES_LUS:
             # Beaucoup de CV : la recherche par le sens (sans token) choisit les résumés les plus proches de la demande
-            signaler(f"{len(a_lire)} CV : je choisis par le sens les {NB_RESUMES_LUS} plus proches de votre demande")
+            signaler("Choix des CV les plus proches")
             proximite = {cv_id: 0.0 for cv_id in par_id}
             for critere, vecteur in zip(lus, calculer_embeddings([c["critere"] for c in lus])):
                 meilleure = {}
@@ -432,7 +422,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
                 return sum(POINTS[d["statut"]] for d in details[cv_id].values()) + proximite[cv_id]
             a_lire = sorted(a_lire, key=lambda c: -promesse(c["cv_id"]))[:NB_RESUMES_LUS]
         verifies, rates = verifier_par_ia(lus, a_lire, demander_ia, signaler=signaler,
-                                          annonce=f"Je lis le résumé de {len(a_lire)} CV")
+                                          annonce="Lecture des CV")
         non_verifies += rates
         for cv_id in details:
             for c in lus:
@@ -441,7 +431,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
 
     # Le score, calculé par Python
     if par_id:
-        signaler("Je calcule les scores et je classe les candidats")
+        signaler("Classement des candidats")
     resultats = []
     for cv_id, cand in par_id.items():
         detail = [details[cv_id][c["critere"]] for c in criteres]
@@ -517,18 +507,14 @@ def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=
     La recherche d'un recruteur : rend le message de l'agent, les critères et les candidats classés.
     signaler(texte) annonce chaque étape au moment où elle commence (le site l'affiche sous le sablier).
     """
-    signaler("Je lis votre demande")
+    signaler("Lecture de votre demande")
     criteres, message = decouper_criteres(messages, demander_ia)
     if not criteres:
         return {"message": message or "Je n'ai pas compris ce que vous recherchez. Pouvez-vous reformuler ?",
                 "criteres": [], "resultats": [], "avertissement": None}
-    if message:
-        signaler(message)       # la reformulation de l'agent : ce qu'il a compris
-    signaler(f"J'ai compris {len(criteres)} critère(s) : {_liste([c['critere'] for c in criteres])}")
     if candidats is None:
-        signaler("Je charge les CV publiés")
+        signaler("Chargement des CV")
         candidats = charger_candidats(supabase)
-    signaler(f"{len(candidats)} CV publiés à examiner")
     resultats, non_verifies = classer_avec_la_base(criteres, candidats, supabase, demander_ia, signaler)
     print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s), {non_verifies} non vérifié(s)")
     return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertir(non_verifies)}
@@ -540,13 +526,6 @@ def cle_recherche(texte: str) -> str:
     """La demande sans majuscules, accents, espaces ni ponctuation finale : « Certifié Google. » = « certifie google »."""
     return re.sub(r"[\s.!?;,]+$", "", normaliser(texte))
 
-
-def date_lisible(horodatage: str) -> str:
-    """« 2026-12-07T18:30:12.5+00:00 » → « 07/12/2026 à 18:30:12 » (heure d'Abidjan = heure UTC)."""
-    try:
-        return datetime.fromisoformat(horodatage).strftime("%d/%m/%Y à %H:%M:%S")
-    except (TypeError, ValueError):
-        return str(horodatage)
 
 
 def enregistrer_recherche(supabase, recruteur_id: str, texte: str, statut: str, reponse: dict | None = None,
@@ -604,22 +583,19 @@ def fusionner(anciens: list, nouveaux: list, criteres: list) -> list:
 def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander_ia, signaler=_rien) -> dict:
     """La recherche complète : reprise d'un résultat récent si possible, sinon recherche ; toujours enregistrée."""
     try:
-        signaler("Je regarde si cette recherche a déjà été faite")
+        signaler("Recherche dans l'historique")
         candidats = charger_candidats(supabase)
         precedente = recherche_precedente(supabase, texte)
         if precedente:
             actifs = {c["cv_id"] for c in candidats}       # un candidat qui a retiré son CV depuis n'apparaît plus
             nouveaux = publies_depuis(candidats, precedente["cree_le"])
-            quand = date_lisible(precedente["cree_le"])
             if not nouveaux:
                 reponse = {"message": precedente["message"], "criteres": precedente["criteres"],
                            "resultats": [r for r in precedente["resultats"] if r.get("cv_id") in actifs],
                            "avertissement": None, "reprise_du": precedente["cree_le"]}
-                signaler(f"Déjà faite le {quand}, et aucun CV publié depuis : je reprends son résultat")
                 enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
                 return reponse
             # Des CV sont arrivés (ou ont été corrigés) depuis : on ne lit qu'eux, et on les classe avec les anciens
-            signaler(f"Déjà faite le {quand} : je lis seulement les {len(nouveaux)} CV publiés ou corrigés depuis")
             resultats, non_verifies = classer_avec_la_base(precedente["criteres"], nouveaux, supabase, demander_ia, signaler)
             ids_nouveaux = {c["cv_id"] for c in nouveaux}
             anciens = [r for r in precedente["resultats"] if r.get("cv_id") in actifs and r.get("cv_id") not in ids_nouveaux]
@@ -629,7 +605,6 @@ def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander
             enregistrer_recherche(supabase, recruteur_id, texte, "incomplete" if non_verifies else "complete",
                                   reponse, reprise_de=precedente["id"])
             return reponse
-        signaler("Nouvelle recherche : je vais lire les CV")
         reponse = rechercher([texte], supabase, demander_ia, signaler, candidats=candidats)
         # Un résultat incomplet (IA saturée) ou une demande incomprise est gardé dans l'historique, jamais repris
         statut = "incomprise" if not reponse["criteres"] else ("incomplete" if reponse["avertissement"] else "complete")
