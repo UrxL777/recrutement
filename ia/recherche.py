@@ -277,7 +277,8 @@ def avec_rubrique(preuve: str, texte: str) -> str:
     for ligne in texte.split("\n"):
         rubrique, _, contenu = ligne.partition(" : ")
         if contenu and normaliser(preuve) in normaliser(contenu) and not normaliser(preuve).startswith(normaliser(rubrique)):
-            return f"{rubrique} : {preuve}"
+            # seulement pour les listes (compétences, langues…) : une mission ou une présentation se lit seule
+            return preuve if rubrique in ("Poste", "Candidat", "Présentation") else f"{rubrique} : {preuve}"
     return preuve
 
 
