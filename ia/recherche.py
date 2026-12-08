@@ -325,6 +325,9 @@ def fiche_resume(candidat: dict) -> str:
     lignes += [f"Langue : {t}" for t in objets("langues", "langue", "niveau")]
     lignes += [f"{r['titre']} : {r['contenu']}" for r in fiche.get("autres_informations") or []
                if isinstance(r, dict) and r.get("titre") and r.get("contenu")]
+    # Ce que le candidat a corrigé ou ajouté lui-même dans son résumé : cherché aussi
+    if fiche.get("resume_modifie") and fiche.get("resume"):
+        lignes.append(f"Écrit par le candidat : {fiche['resume']}")
     # Une fiche vide (analyse ratée) : le début du CV, à défaut
     return "\n".join(lignes) if len(lignes) > 1 else (candidat.get("texte_complet") or "")[:LONGUEUR_MAX_CV]
 
