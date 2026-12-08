@@ -24,6 +24,8 @@ sous le sablier, comme un compte rendu en direct.
 L'historique (table recherches) : chaque recherche y est enregistrée (qui, ce qu'il a tapé, ce que l'agent a compris,
 les résultats, la date à la seconde). Avant de relire les CV, on y regarde : si la même demande a déjà été faite
 et qu'aucun CV n'a été publié depuis, son résultat est repris tel quel, sans IA (aucun token dépensé).
+Si des CV ont été publiés (ou des fiches corrigées) depuis, l'IA ne lit QUE ceux-là, et leurs candidats sont
+classés avec les anciens résultats : personne n'est oublié, et les CV déjà lus ne coûtent rien.
 """
 import json
 import re
@@ -559,6 +561,22 @@ def charger_candidats(supabase) -> list:
             for c in cvs if c["id"] in fiche_par_cv]
 
 
+def classer_avec_la_base(criteres: list, candidats: list, supabase, demander_ia, signaler=_rien) -> tuple:
+    """classer(), avec les villes et la recherche par le sens tirées de la base."""
+    lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
+    villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
+
+    def chercher_passages(vecteur):
+        return supabase.rpc("passages_proches", {"vecteur": vecteur, "nombre": NB_PASSAGES_PAR_CRITERE}).execute().data or []
+    return classer(criteres, candidats, villes, chercher_passages, demander_ia, signaler)
+
+
+def avertir(non_verifies: int) -> str | None:
+    """Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché."""
+    return (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
+            "pour des résultats complets.") if non_verifies else None
+
+
 def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=None) -> dict:
     """
     La recherche d'un recruteur : rend le message de l'agent, les critères et les candidats classés.
@@ -576,18 +594,9 @@ def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=
         signaler("Je charge les CV publiés")
         candidats = charger_candidats(supabase)
     signaler(f"{len(candidats)} CV publiés à examiner")
-    lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
-    villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
-
-    def chercher_passages(vecteur):
-        return supabase.rpc("passages_proches", {"vecteur": vecteur, "nombre": NB_PASSAGES_PAR_CRITERE}).execute().data or []
-
-    resultats, non_verifies = classer(criteres, candidats, villes, chercher_passages, demander_ia, signaler)
+    resultats, non_verifies = classer_avec_la_base(criteres, candidats, supabase, demander_ia, signaler)
     print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s), {non_verifies} non vérifié(s)")
-    # Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché
-    avertissement = (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
-                     "pour des résultats complets.") if non_verifies else None
-    return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertissement}
+    return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertir(non_verifies)}
 
 
 # ─── L'historique des recherches, qui sert aussi de mémoire ───────────────────
@@ -620,22 +629,37 @@ def enregistrer_recherche(supabase, recruteur_id: str, texte: str, statut: str, 
         print(f"[HISTORIQUE] enregistrement impossible : {str(e)[:150]}")
 
 
-def recherche_deja_faite(supabase, texte: str, candidats: list) -> dict | None:
-    """
-    La dernière recherche complète faite avec la même demande, si aucun CV n'a été publié depuis
-    (sinon un nouveau candidat pourrait manquer). Rend None s'il faut refaire la recherche.
-    """
-    publications = [c["fiche"].get("analyse_le") for c in candidats if c["fiche"].get("analyse_le")]
+def _instant(valeur) -> datetime:
+    """Une date de la base (« 2026-12-07T21:09:49.12+00:00 ») en datetime, pour comparer sans se tromper."""
+    return datetime.fromisoformat(str(valeur).replace("Z", "+00:00"))
+
+
+def recherche_precedente(supabase, texte: str) -> dict | None:
+    """La dernière recherche complète faite avec la même demande (None s'il n'y en a pas)."""
     try:
-        requete = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
-            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete")
-        if publications:
-            requete = requete.gt("cree_le", max(publications))
-        lignes = requete.order("cree_le", desc=True).limit(1).execute().data or []
+        lignes = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
+            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete") \
+            .order("cree_le", desc=True).limit(1).execute().data or []
     except Exception as e:
         print(f"[HISTORIQUE] lecture impossible : {str(e)[:150]}")
         return None
     return lignes[0] if lignes else None
+
+
+def publies_depuis(candidats: list, quand) -> list:
+    """Les CV publiés, ou les fiches corrigées par leur candidat, après « quand » (analyse_le est remis à jour)."""
+    depuis = _instant(quand)
+    return [c for c in candidats if c["fiche"].get("analyse_le") and _instant(c["fiche"]["analyse_le"]) > depuis]
+
+
+def fusionner(anciens: list, nouveaux: list, criteres: list) -> list:
+    """Les anciens résultats et ceux des nouveaux CV, classés ensemble comme dans classer()."""
+    types = {c["critere"]: c["type"] for c in criteres}
+
+    def cle(r):
+        points = lambda t: sum(POINTS.get(d.get("statut"), 0) for d in r["criteres"] if types.get(d.get("critere")) == t)
+        return (-r["score"], -points("metier"), -points("lieu"), -r.get("nb_trouves", 0))
+    return sorted(anciens + nouveaux, key=cle)[:NB_RESULTATS]
 
 
 def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander_ia, signaler=_rien) -> dict:
@@ -643,14 +667,28 @@ def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander
     try:
         signaler("Je regarde si cette recherche a déjà été faite")
         candidats = charger_candidats(supabase)
-        precedente = recherche_deja_faite(supabase, texte, candidats)
+        precedente = recherche_precedente(supabase, texte)
         if precedente:
             actifs = {c["cv_id"] for c in candidats}       # un candidat qui a retiré son CV depuis n'apparaît plus
+            nouveaux = publies_depuis(candidats, precedente["cree_le"])
+            quand = date_lisible(precedente["cree_le"])
+            if not nouveaux:
+                reponse = {"message": precedente["message"], "criteres": precedente["criteres"],
+                           "resultats": [r for r in precedente["resultats"] if r.get("cv_id") in actifs],
+                           "avertissement": None, "reprise_du": precedente["cree_le"]}
+                signaler(f"Déjà faite le {quand}, et aucun CV publié depuis : je reprends son résultat")
+                enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
+                return reponse
+            # Des CV sont arrivés (ou ont été corrigés) depuis : on ne lit qu'eux, et on les classe avec les anciens
+            signaler(f"Déjà faite le {quand} : je lis seulement les {len(nouveaux)} CV publiés ou corrigés depuis")
+            resultats, non_verifies = classer_avec_la_base(precedente["criteres"], nouveaux, supabase, demander_ia, signaler)
+            ids_nouveaux = {c["cv_id"] for c in nouveaux}
+            anciens = [r for r in precedente["resultats"] if r.get("cv_id") in actifs and r.get("cv_id") not in ids_nouveaux]
             reponse = {"message": precedente["message"], "criteres": precedente["criteres"],
-                       "resultats": [r for r in precedente["resultats"] if r.get("cv_id") in actifs],
-                       "avertissement": None, "reprise_du": precedente["cree_le"]}
-            signaler(f"Déjà faite le {date_lisible(precedente['cree_le'])}, et aucun CV publié depuis : je reprends son résultat")
-            enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
+                       "resultats": fusionner(anciens, resultats, precedente["criteres"]),
+                       "avertissement": avertir(non_verifies)}
+            enregistrer_recherche(supabase, recruteur_id, texte, "incomplete" if non_verifies else "complete",
+                                  reponse, reprise_de=precedente["id"])
             return reponse
         signaler("Nouvelle recherche : je vais lire les CV")
         reponse = rechercher([texte], supabase, demander_ia, signaler, candidats=candidats)
