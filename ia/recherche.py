@@ -62,7 +62,7 @@ Pour chaque candidat, tu reçois le texte de son CV. Pour chaque critère, répo
 - "statut" : "trouve" si le CV dit ce que le critère demande, même avec une nuance (« un peu », « parfois ») ; "partiel" seulement pour un niveau plus faible que demandé (une langue en notions quand on demande « courant ») ou une information qui le laisse supposer sans le dire ; "absent" si le CV n'en parle pas, dit le contraire, ou parle d'autre chose ;
 Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
-- "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par « Il » ou « Elle » et entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Excel**. », « Il parle **dioula**, sa langue maternelle. », « Il a le **permis C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
+- "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par « Il » ou « Elle », d'après le prénom et le métier du candidat (« Directrice », « Cheffe » : « Elle »), et conjugue à la 3e personne, en français correct (« Je ne bois pas d'alcool » → « Il ne boit pas d'alcool. »). Entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Excel**. », « Il parle **dioula**, sa langue maternelle. », « Il a le **permis C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
 Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Un intitulé de poste seul ne prouve pas une action : « Directrice », « Chef de projet », « Chef d'atelier » laissent supposer qu'on encadre une équipe sans le dire : "partiel". Pour "trouve", il faut une phrase qui dit l'action (« Encadrement de 4 apprentis »). Une équipe chiffrée sous un poste de chef (« Équipe de 10 cuisiniers » sous « Cheffe de cuisine ») dit l'action : "trouve".
@@ -305,6 +305,13 @@ def avec_rubrique(preuve: str, texte: str) -> str:
     return preuve
 
 
+def entete_candidat(candidat: dict) -> str:
+    """« Candidat : Awa Doumbia, Directrice des ressources humaines » : le prénom et le métier disent à l'IA « il » ou « elle »."""
+    fiche, profil = candidat.get("fiche") or {}, candidat.get("profil") or {}
+    nom = " ".join(x for x in (fiche.get("prenom") or profil.get("prenom"), fiche.get("nom") or profil.get("nom")) if x)
+    return f"Candidat : {nom or 'nom non précisé'}, {fiche.get('titre') or 'métier non précisé'}"
+
+
 def fiche_resume(candidat: dict) -> str:
     """Le résumé du CV que lit l'IA : la fiche (déjà extraite à l'analyse), en quelques lignes, au lieu du CV complet."""
     fiche = candidat["fiche"] or {}
@@ -315,7 +322,7 @@ def fiche_resume(candidat: dict) -> str:
                 morceaux = [str(o[c]) for c in champs if o.get(c)]
                 if morceaux:
                     yield ", ".join(morceaux)
-    lignes = [f"Métier : {fiche.get('titre') or 'non précisé'}"]
+    lignes = [entete_candidat(candidat)]
     lignes += [f"Poste : {t}" for t in objets("experiences", "poste", "entreprise", "periode")]
     if fiche.get("competences"):
         lignes.append("Compétences : " + ", ".join(str(c) for c in fiche["competences"]))
@@ -497,7 +504,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
         if a_completer:
             complements, rates = verifier_par_ia(
                 textes, a_completer, demander_ia, signaler=signaler,
-                texte_de=lambda c: "\n".join(passages[c["cv_id"]]) or c["texte_complet"],
+                texte_de=lambda c: entete_candidat(c) + "\n" + ("\n".join(passages[c["cv_id"]]) or c["texte_complet"]),
                 annonce=f"Je cherche le reste dans le CV de {len(a_completer)} candidat(s)")
             non_verifies += rates
             for c in a_completer:
