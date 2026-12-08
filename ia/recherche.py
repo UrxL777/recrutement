@@ -79,16 +79,25 @@ def normaliser(texte) -> str:
 
 def preuve_ecrite(preuve: str, texte_normalise: str) -> bool:
     """
-    La preuve est-elle écrite dans le texte lu ? Mot pour mot, ou, pour une liste recopiée avec un petit écart
-    (« Compétences : QGIS, Excel » alors que le résumé dit « QGIS, Certification, Excel »), chaque morceau.
+    La preuve est-elle écrite dans le texte lu ? L'IA ne doit rien inventer, mais elle recopie parfois avec un petit
+    écart : une liste raccourcie (« Compétences : QGIS, Excel »), ou le poste et la mission collés ensemble
+    (« Pharmacienne titulaire – Gestion d'une équipe de 8 personnes »). Acceptée si :
+      - elle est écrite telle quelle, ou
+      - chacun de ses morceaux (coupés aux virgules, tirets, deux-points…) est écrit dans le texte, ou
+      - au moins 85 % de ses mots importants sont écrits dans le texte.
     """
     p = normaliser(preuve)
     if p in texte_normalise:
         return True
-    morceaux = [m.strip(" .;") for m in re.split(r"[,;]| : | et ", p) if m.strip(" .;")]
+    morceaux = [m.strip(" .;:-–—|()") for m in re.split(r"[,;|]| : | - | – | — |\. | et | chez ", p)]
+    morceaux = [m for m in morceaux if m]
     if len(morceaux) > 1 and ":" in morceaux[0]:
         morceaux[0] = morceaux[0].split(":", 1)[1].strip()
-    return len(morceaux) > 1 and all(m in texte_normalise for m in morceaux if m)
+    if len(morceaux) > 1 and all(m in texte_normalise for m in morceaux if m):
+        return True
+    mots = [m for m in re.findall(r"[a-z0-9]+", p) if len(m) > 2 or m.isdigit()]   # les chiffres comptent : 8 ≠ 50
+    presents = set(re.findall(r"[a-z0-9]+", texte_normalise))
+    return len(mots) >= 3 and sum(m in presents for m in mots) / len(mots) >= 0.85
 
 
 # ─── 1. L'IA découpe la demande en critères ───────────────────────────────────
@@ -370,6 +379,7 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 explication = str(v.get("explication") or "").strip() or None
                 traduction = str(v.get("traduction") or "").strip() or None
                 if statut != "absent" and (not preuve or not preuve_ecrite(preuve, textes_cv[cv_id])):
+                    print(f"[PREUVE REFUSÉE] CV {cv_id}, « {v['critere']} » : {preuve!r}")
                     statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
                 elif preuve:      # « Excel » → « Compétences : Excel », même trouvé dans le reste du CV
                     preuve = avec_rubrique(preuve, fiche_resume(next(c for c in groupe if c["cv_id"] == cv_id)))
