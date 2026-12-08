@@ -8,7 +8,10 @@ RecrutSmart : l'analyse d'un CV, en deux temps. Rien n'est enregistré tant que 
        puis le « surplus » par rubrique dans autres_informations (qualités, loisirs, habitudes…)
      - Python vérifie ce qui doit être exact : liens, e-mail, téléphone, dates, âge ; il CALCULE les années d'expérience ;
        il retire toute compétence, formation, certification, projet ou langue qui n'est pas écrit dans le CV
-     - la fiche est rendue au site, qui l'affiche au candidat : s'il n'est pas d'accord, il redépose son CV
+     - dans le même appel, l'IA écrit le RÉSUMÉ du CV en quelques phrases (métier, poste actuel, compétences,
+       diplômes, langues, loisirs et autres informations) : c'est ce que le candidat voit en premier
+     - la fiche est rendue au site, qui affiche le résumé ; « Voir le détail / corriger » montre la fiche complète
+       et permet au candidat de corriger ou compléter le résumé avec ses propres phrases
 2. PUBLIER (route /publier-cv) : le candidat a cliqué sur « Publier mon CV »
      - Python refait tous ses contrôles à partir du texte du CV (rien n'est pris tel quel du site)
      - l'ancien CV du candidat est entièrement supprimé (fichier, fiche, passages)
@@ -52,6 +55,7 @@ Règles :
 - "autres_informations" : tout le reste du CV, par rubrique, dans cet ordre quand elles existent : qualités, centres d'intérêt et loisirs, puis tout ce qui reste (disponibilité, permis, situation familiale, habitudes, alimentation, religion, et toute autre information). Ne crée une rubrique que si le CV en parle.
   "titre" : le nom court de la rubrique, en français, même si le CV utilise un autre mot (« Qualités » pour soft skills ou savoir-être, « Centres d'intérêt » pour hobbies ou loisirs, « Permis », « Alimentation », « Religion », « Disponibilité »…) ; "contenu" : une seule ligne, les éléments séparés par des virgules, sans point final.
   Ne répète pas ici ce qui a déjà sa place (nom, métier, contact, liens, expériences, compétences, formations, certifications, projets, langues).
+- "resume" : le résumé du CV que verra le candidat, en 4 à 7 phrases simples et correctes, en français, à la 3e personne (« Il » ou « Elle », d'après le CV ; à défaut, le prénom). Dans cet ordre : le métier et la ville ; le poste actuel ou le dernier (entreprise et depuis quand), sans détailler les autres expériences ; TOUTES les compétences ; TOUS les diplômes, formations et certifications ; les langues ; les qualités, les loisirs et toutes les autres informations (habitudes, alimentation, religion, permis…). Pas l'âge, pas le nombre d'années d'expérience (ils sont calculés et affichés à part), pas de projets, pas de contact. Aucun titre, aucune liste, aucun emoji. Seulement ce qui est écrit dans le CV.
 
 Réponds uniquement en JSON :
 {"nom": texte ou null, "prenom": texte ou null, "date_naissance": texte ou null, "age": nombre ou null,
@@ -62,7 +66,8 @@ Réponds uniquement en JSON :
  "certifications": [{"intitule": texte, "organisme": texte ou null, "periode": texte ou null}],
  "projets": [{"titre": texte, "description": texte ou null, "outils": [texte]}],
  "langues": [{"langue": texte, "niveau": texte ou null}],
- "autres_informations": [{"titre": texte, "contenu": texte}]}"""
+ "autres_informations": [{"titre": texte, "contenu": texte}],
+ "resume": texte}"""
 
 
 # ─── Les contrôles Python ─────────────────────────────────────────────────────
@@ -360,6 +365,10 @@ def controler_fiche(brute: dict, texte: str) -> dict:
         "annees_experience": annees_experience(experiences, texte, aujourd_hui),
         "liens": liens_du_cv(texte),
         **controler_parties(brute, texte),
+        # Le résumé en phrases montré au candidat (écrit par l'IA au dépôt, dans le même appel) ;
+        # le candidat peut le corriger ou le compléter : resume_modifie le dit (la recherche lit alors ses phrases)
+        "resume": (_texte(brute.get("resume")) or "")[:2000] or None,
+        "resume_modifie": bool(brute.get("resume_modifie")),
     }
 
 

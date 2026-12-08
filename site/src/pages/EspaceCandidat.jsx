@@ -5,6 +5,8 @@
 //      (fonction repondre_offre). Accepter ouvre la conversation.
 //   3. Mes candidatures : les offres acceptées, chacune avec sa conversation (composant Messagerie)
 // La fiche d'identité (FicheIdentite) est la même pour le candidat et pour le recruteur.
+// Le candidat voit d'abord le RÉSUMÉ de son CV en phrases (ResumeCv, écrit par l'IA au dépôt) ;
+// « Voir le détail / corriger » montre la fiche complète et une zone où il corrige ou complète le résumé.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { appelerServeur, ouvrirCv, supabase } from '../supabase'
 import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
@@ -64,6 +66,44 @@ function texteCertification(c) {
 // « Tableau de bord des ventes (Power BI, Excel) »
 function texteProjet(p) {
   return p.titre + (p.outils?.length ? ` (${p.outils.join(', ')})` : '')
+}
+
+// Le résumé du CV : nom, puis métier · âge · expérience · lieu (calculés), puis les phrases écrites par l'IA.
+// « Voir le détail / corriger » : la zone pour corriger ou compléter le résumé, et la fiche complète.
+function ResumeCv({ fiche, profil, resume, onResume, onEnregistrer, enregistrement }) {
+  const [detail, setDetail] = useState(!fiche.resume)     // sans résumé (ancien CV) : la fiche s'affiche directement
+  const age = ageDe(fiche)
+  const nom = [fiche.prenom || profil?.prenom, fiche.nom || profil?.nom].filter(Boolean).join(' ')
+  const infos = [fiche.titre, age != null && `${age} ans`,
+    fiche.annees_experience != null && `${dureeLisible(fiche.annees_experience)} d'expérience`,
+    fiche.localisation || profil?.lieu_residence].filter(Boolean)
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Résumé de votre CV</h3>
+      <p className="text-lg font-bold text-marine">{nom}</p>
+      {infos.length > 0 && <p className="text-sm text-slate-600">{infos.join(' · ')}</p>}
+      {resume
+        ? <div className="mt-3 space-y-2 leading-relaxed text-slate-700">{resume.split(/\n+/).map((p, i) => <p key={i}>{p}</p>)}</div>
+        : <p className="mt-3 text-sm text-slate-500">Votre résumé sera écrit à la prochaine mise à jour de votre CV.</p>}
+      <button onClick={() => setDetail(!detail)} className="mt-4 text-sm font-semibold text-principal hover:underline">
+        {detail ? 'Masquer le détail' : 'Voir le détail / corriger'}
+      </button>
+      {detail && (
+        <div className="mt-3 space-y-4">
+          <label className="block">
+            <span className="text-sm font-semibold">Corrigez ou complétez votre résumé avec vos propres phrases</span>
+            <span className="block text-xs text-slate-500">Les recruteurs pourront aussi vous trouver grâce à ce que vous écrivez ici.</span>
+            <textarea value={resume || ''} onChange={(e) => onResume(e.target.value)} rows={7}
+              className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm focus:border-principal focus:outline-none focus:ring-3 focus:ring-ciel" />
+          </label>
+          {onEnregistrer && (
+            <button onClick={onEnregistrer} disabled={enregistrement} className={bouton}><IconeValider />{enregistrement ? 'Enregistrement…' : 'Enregistrer mes corrections'}</button>
+          )}
+          <FicheIdentite fiche={fiche} profil={profil} />
+        </div>
+      )}
+    </section>
+  )
 }
 
 function Ligne({ titre, children }) {
@@ -162,6 +202,8 @@ function MonCv({ profil, offres, candidatures, allerA }) {
   const [cv, setCv] = useState(null)                  // le CV publié (s'il existe)
   const [fichePubliee, setFichePubliee] = useState(null)
   const [ficheOuverte, setFicheOuverte] = useState(false)
+  const [resumePublie, setResumePublie] = useState('')   // le résumé publié, tel que le candidat le corrige
+  const [enregistrement, setEnregistrement] = useState(false)
   const [miseAJour, setMiseAJour] = useState(false)   // « Mettre à jour mon CV » : la zone de dépôt réapparaît
   const [apercu, setApercu] = useState(null)          // la fiche du CV déposé, pas encore publiée
   const [fichier, setFichier] = useState(null)
@@ -180,7 +222,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       const { data: actif } = await supabase.from('cvs').select('*').eq('candidat_id', profil.id).eq('actif', true).maybeSingle()
       if (actif) {
         const { data } = await supabase.from('fiches_cv').select('*').eq('cv_id', actif.id).maybeSingle()
-        if (data) { setCv(actif); setFichePubliee(data) }
+        if (data) { setCv(actif); setFichePubliee(data); setResumePublie(data.resume || '') }
       }
       const enCours = await lireBrouillon(cleBrouillon)
       if (enCours?.fichier && enCours?.apercu) {
@@ -223,7 +265,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       }).select().single()
       if (error) { await supabase.storage.from('cvs').remove([chemin]); throw new Error(`L'enregistrement du CV a échoué : ${error.message}`) }
       const { fiche } = await appelerServeur('/publier-cv', { cv_id: nouveau.id, fiche: apercu })
-      setCv({ ...nouveau, actif: true, cree_le: new Date().toISOString() }); setFichePubliee(fiche)
+      setCv({ ...nouveau, actif: true, cree_le: new Date().toISOString() }); setFichePubliee(fiche); setResumePublie(fiche.resume || '')
       setApercu(null); setFichier(null); setTexte(''); setMiseAJour(false); setFicheOuverte(false)
       effacerBrouillon(cleBrouillon)
       setMessage('Votre CV est publié : les recruteurs peuvent maintenant vous trouver.')
@@ -231,6 +273,24 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       setErreur(e.message)
     }
     setOccupe('')
+  }
+
+  // Le résumé du CV pas encore publié, corrigé par le candidat : gardé avec le brouillon
+  function corrigerApercu(resume) {
+    const fiche = { ...apercu, resume, resume_modifie: true }
+    setApercu(fiche)
+    garderBrouillon(cleBrouillon, { fichier, texte, apercu: fiche, miseAJour })
+  }
+
+  // Le résumé du CV publié, corrigé : enregistré directement (la date change : les recherches le relisent)
+  async function enregistrerResume() {
+    setErreur(''); setMessage(''); setEnregistrement(true)
+    const changes = { resume: resumePublie.trim() || null, resume_modifie: true, analyse_le: new Date().toISOString() }
+    const { error } = await supabase.from('fiches_cv').update(changes).eq('cv_id', cv.id)
+    setEnregistrement(false)
+    if (error) return setErreur(`Vos corrections n'ont pas pu être enregistrées : ${error.message}`)
+    setFichePubliee({ ...fichePubliee, ...changes })
+    setMessage('Vos corrections sont enregistrées.')
   }
 
   // Voir le CV déposé, pas encore publié : le fichier est ouvert depuis l'ordinateur, rien n'est envoyé
@@ -266,8 +326,8 @@ function MonCv({ profil, offres, candidatures, allerA }) {
       {/* Le CV déposé, pas encore publié : la fiche à vérifier */}
       {apercu && !occupe && (
         <section className="mt-2">
-          <p className="mb-4 rounded-xl bg-ciel px-4 py-3 text-sm text-marine-clair">Rien n'est encore enregistré. Si c'est juste, publiez votre CV. Sinon, redéposez-le : il sera lu à nouveau.</p>
-          <FicheIdentite fiche={apercu} profil={profil} />
+          <p className="mb-4 rounded-xl bg-ciel px-4 py-3 text-sm text-marine-clair">Rien n'est encore enregistré. Si c'est juste, publiez votre CV. Sinon, corrigez le résumé (« Voir le détail / corriger ») ou redéposez votre CV.</p>
+          <ResumeCv fiche={apercu} profil={profil} resume={apercu.resume} onResume={corrigerApercu} />
           <div className="mt-6 flex flex-wrap gap-3">
             <button onClick={publier} className={bouton}><IconeEnvoyer />Publier mon CV</button>
             <button onClick={voirFichierDepose} className={boutonClair}><span className="text-blue-600"><IconeOeil /></span>Voir le fichier déposé</button>
@@ -293,12 +353,17 @@ function MonCv({ profil, offres, candidatures, allerA }) {
             </div>
             <div className="mt-4 flex flex-wrap gap-2.5">
               <button onClick={() => ouvrirCv(cv.chemin_stockage).catch((e) => setErreur(e.message))} className={boutonClair}><span className="text-blue-600"><IconeOeil /></span>Voir mon CV</button>
-              <button onClick={() => setFicheOuverte(!ficheOuverte)} className={boutonClair}><span className="text-violet-600"><IconeFiche /></span>{ficheOuverte ? 'Masquer ma fiche' : 'Voir ma fiche'}</button>
+              <button onClick={() => setFicheOuverte(!ficheOuverte)} className={boutonClair}><span className="text-violet-600"><IconeFiche /></span>{ficheOuverte ? 'Masquer mon résumé' : 'Voir mon résumé'}</button>
               <button onClick={() => { setMiseAJour(true); setMessage('') }} className={bouton}><IconeMiseAJour />Mettre à jour mon CV</button>
             </div>
             </div>
           </section>
-          {ficheOuverte && <div className="mt-4"><FicheIdentite fiche={fichePubliee} profil={profil} /></div>}
+          {ficheOuverte && (
+            <div className="mt-4">
+              <ResumeCv fiche={fichePubliee} profil={profil} resume={resumePublie} onResume={setResumePublie}
+                onEnregistrer={enregistrerResume} enregistrement={enregistrement} />
+            </div>
+          )}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <button onClick={() => allerA('offres')} className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-amber-200 hover:bg-amber-50/40">
               <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-600"><IconeOffre taille={22} /></span>

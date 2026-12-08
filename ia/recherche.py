@@ -23,12 +23,14 @@ sous le sablier, comme un compte rendu en direct.
 
 L'historique (table recherches) : chaque recherche y est enregistrée (qui, ce qu'il a tapé, ce que l'agent a compris,
 les résultats, la date à la seconde). Avant de relire les CV, on y regarde : si la même demande a déjà été faite
-et qu'aucun CV n'a été publié depuis, son résultat est repris tel quel, sans IA (aucun token dépensé).
+il y a moins de 30 jours et qu'aucun CV n'a été publié depuis, son résultat est repris tel quel, sans IA (aucun token dépensé).
+Si des CV ont été publiés (ou des fiches corrigées) depuis, l'IA ne lit QUE ceux-là, et leurs candidats sont
+classés avec les anciens résultats : personne n'est oublié, et les CV déjà lus ne coûtent rien.
 """
 import json
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from analyse import calculer_embeddings
 
@@ -39,6 +41,7 @@ LONGUEUR_MAX_CV = 3000         # caractères du résumé envoyés à l'IA pour c
 CANDIDATS_PAR_APPEL = 5        # candidats vérifiés en un seul appel à l'IA
 CARTES_PAR_APPEL = 30          # cartes « métier » (quelques lignes chacune) vérifiées en un seul appel
 NB_RESULTATS = 20
+REPRISE_MAX = timedelta(days=30)   # un résultat de l'historique n'est repris que s'il a moins de 30 jours
 TYPES = ("experience_min", "age_min", "age_max", "lieu", "metier", "texte")
 TYPES_LUS = ("metier", "texte")   # les critères vérifiés par l'IA dans le texte du CV
 POINTS = {"trouve": 1.0, "partiel": 0.5, "absent": 0.0}
@@ -59,7 +62,7 @@ Pour chaque candidat, tu reçois le texte de son CV. Pour chaque critère, répo
 - "statut" : "trouve" si le CV dit ce que le critère demande, même avec une nuance (« un peu », « parfois ») ; "partiel" seulement pour un niveau plus faible que demandé (une langue en notions quand on demande « courant ») ou une information qui le laisse supposer sans le dire ; "absent" si le CV n'en parle pas, dit le contraire, ou parle d'autre chose ;
 Sois strict : le recruteur veut exactement ce qu'il demande. Un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
-- "explication" : pour le recruteur, une vraie phrase en français correct (sans deux-points, sans liste), null si le statut est "absent". Elle cite TOUTE la partie du CV qui contient la réponse (toutes ses compétences, toutes ses langues, tous ses permis…) et entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Python**, Spark, Airflow, Kafka, SQL, dbt et Docker. », « Elle a des compétences en pédagogie, en GeoGebra, en Arduino et en **Excel**. », « Il parle français, **dioula** et malinké. », « Il a le permis B et le permis **C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
+- "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par « Il » ou « Elle » et entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Excel**. », « Il parle **dioula**, sa langue maternelle. », « Il a le **permis C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
 Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Un intitulé de poste seul ne prouve pas une action : « Directrice », « Chef de projet », « Chef d'atelier » laissent supposer qu'on encadre une équipe sans le dire : "partiel". Pour "trouve", il faut une phrase qui dit l'action (« Encadrement de 4 apprentis »). Une équipe chiffrée sous un poste de chef (« Équipe de 10 cuisiniers » sous « Cheffe de cuisine ») dit l'action : "trouve".
@@ -76,6 +79,20 @@ def normaliser(texte) -> str:
     texte = unicodedata.normalize("NFD", str(texte or "").lower())
     texte = "".join(c for c in texte if unicodedata.category(c) != "Mn")
     return re.sub(r"\s+", " ", texte).strip()
+
+
+def preuve_ecrite(preuve: str, texte_normalise: str) -> bool:
+    """
+    La preuve est-elle écrite dans le texte lu ? Mot pour mot, ou, pour une liste recopiée avec un petit écart
+    (« Compétences : QGIS, Excel » alors que le résumé dit « QGIS, Certification, Excel »), chaque morceau.
+    """
+    p = normaliser(preuve)
+    if p in texte_normalise:
+        return True
+    morceaux = [m.strip(" .;") for m in re.split(r"[,;]| : | et ", p) if m.strip(" .;")]
+    if len(morceaux) > 1 and ":" in morceaux[0]:
+        morceaux[0] = morceaux[0].split(":", 1)[1].strip()
+    return len(morceaux) > 1 and all(m in texte_normalise for m in morceaux if m)
 
 
 # ─── 1. L'IA découpe la demande en critères ───────────────────────────────────
@@ -308,6 +325,9 @@ def fiche_resume(candidat: dict) -> str:
     lignes += [f"Langue : {t}" for t in objets("langues", "langue", "niveau")]
     lignes += [f"{r['titre']} : {r['contenu']}" for r in fiche.get("autres_informations") or []
                if isinstance(r, dict) and r.get("titre") and r.get("contenu")]
+    # Ce que le candidat a corrigé ou ajouté lui-même dans son résumé : cherché aussi
+    if fiche.get("resume_modifie") and fiche.get("resume"):
+        lignes.append(f"Écrit par le candidat : {fiche['resume']}")
     # Une fiche vide (analyse ratée) : le début du CV, à défaut
     return "\n".join(lignes) if len(lignes) > 1 else (candidat.get("texte_complet") or "")[:LONGUEUR_MAX_CV]
 
@@ -377,7 +397,7 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 preuve = str(v.get("preuve") or "").strip(" -•*·\t\n") or None
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 explication = str(v.get("explication") or "").strip() or None
-                if statut != "absent" and (not preuve or normaliser(preuve) not in textes_cv[cv_id]):
+                if statut != "absent" and (not preuve or not preuve_ecrite(preuve, textes_cv[cv_id])):
                     statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
                 elif preuve:      # « Excel » → « Compétences : Excel », même trouvé dans le reste du CV
                     preuve = avec_rubrique(preuve, fiche_resume(next(c for c in groupe if c["cv_id"] == cv_id)))
@@ -484,7 +504,8 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
                 for t in textes:
                     avant = details[c["cv_id"]][t["critere"]]
                     v = complements.get(c["cv_id"], {}).get(t["critere"])
-                    if v and POINTS[v["statut"]] > POINTS[avant["statut"]]:
+                    if v and (POINTS[v["statut"]] > POINTS[avant["statut"]]
+                              or (v["statut"] == avant["statut"] != "absent" and v.get("preuve") and not avant.get("preuve"))):
                         details[c["cv_id"]][t["critere"]] = {"critere": t["critere"], **v}
 
     # Le score, calculé par Python
@@ -544,6 +565,22 @@ def charger_candidats(supabase) -> list:
             for c in cvs if c["id"] in fiche_par_cv]
 
 
+def classer_avec_la_base(criteres: list, candidats: list, supabase, demander_ia, signaler=_rien) -> tuple:
+    """classer(), avec les villes et la recherche par le sens tirées de la base."""
+    lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
+    villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
+
+    def chercher_passages(vecteur):
+        return supabase.rpc("passages_proches", {"vecteur": vecteur, "nombre": NB_PASSAGES_PAR_CRITERE}).execute().data or []
+    return classer(criteres, candidats, villes, chercher_passages, demander_ia, signaler)
+
+
+def avertir(non_verifies: int) -> str | None:
+    """Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché."""
+    return (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
+            "pour des résultats complets.") if non_verifies else None
+
+
 def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=None) -> dict:
     """
     La recherche d'un recruteur : rend le message de l'agent, les critères et les candidats classés.
@@ -561,18 +598,9 @@ def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=
         signaler("Je charge les CV publiés")
         candidats = charger_candidats(supabase)
     signaler(f"{len(candidats)} CV publiés à examiner")
-    lieux = supabase.table("lieux_residence").select("nom, ville").execute().data or []
-    villes = {normaliser(l["nom"]): normaliser(l["ville"]) for l in lieux}
-
-    def chercher_passages(vecteur):
-        return supabase.rpc("passages_proches", {"vecteur": vecteur, "nombre": NB_PASSAGES_PAR_CRITERE}).execute().data or []
-
-    resultats, non_verifies = classer(criteres, candidats, villes, chercher_passages, demander_ia, signaler)
+    resultats, non_verifies = classer_avec_la_base(criteres, candidats, supabase, demander_ia, signaler)
     print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s), {non_verifies} non vérifié(s)")
-    # Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché
-    avertissement = (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
-                     "pour des résultats complets.") if non_verifies else None
-    return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertissement}
+    return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertir(non_verifies)}
 
 
 # ─── L'historique des recherches, qui sert aussi de mémoire ───────────────────
@@ -605,22 +633,41 @@ def enregistrer_recherche(supabase, recruteur_id: str, texte: str, statut: str, 
         print(f"[HISTORIQUE] enregistrement impossible : {str(e)[:150]}")
 
 
-def recherche_deja_faite(supabase, texte: str, candidats: list) -> dict | None:
+def _instant(valeur) -> datetime:
+    """Une date de la base (« 2026-12-07T21:09:49.12+00:00 ») en datetime, pour comparer sans se tromper."""
+    return datetime.fromisoformat(str(valeur).replace("Z", "+00:00"))
+
+
+def recherche_precedente(supabase, texte: str) -> dict | None:
     """
-    La dernière recherche complète faite avec la même demande, si aucun CV n'a été publié depuis
-    (sinon un nouveau candidat pourrait manquer). Rend None s'il faut refaire la recherche.
+    La dernière recherche complète faite avec la même demande, il y a moins de 30 jours (None sinon) :
+    au-delà, la recherche est refaite en entier (les règles de l'IA ont pu s'améliorer depuis).
     """
-    publications = [c["fiche"].get("analyse_le") for c in candidats if c["fiche"].get("analyse_le")]
+    limite = (datetime.now(timezone.utc) - REPRISE_MAX).isoformat()
     try:
-        requete = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
-            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete")
-        if publications:
-            requete = requete.gt("cree_le", max(publications))
-        lignes = requete.order("cree_le", desc=True).limit(1).execute().data or []
+        lignes = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
+            .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete").gt("cree_le", limite) \
+            .order("cree_le", desc=True).limit(1).execute().data or []
     except Exception as e:
         print(f"[HISTORIQUE] lecture impossible : {str(e)[:150]}")
         return None
     return lignes[0] if lignes else None
+
+
+def publies_depuis(candidats: list, quand) -> list:
+    """Les CV publiés, ou les fiches corrigées par leur candidat, après « quand » (analyse_le est remis à jour)."""
+    depuis = _instant(quand)
+    return [c for c in candidats if c["fiche"].get("analyse_le") and _instant(c["fiche"]["analyse_le"]) > depuis]
+
+
+def fusionner(anciens: list, nouveaux: list, criteres: list) -> list:
+    """Les anciens résultats et ceux des nouveaux CV, classés ensemble comme dans classer()."""
+    types = {c["critere"]: c["type"] for c in criteres}
+
+    def cle(r):
+        points = lambda t: sum(POINTS.get(d.get("statut"), 0) for d in r["criteres"] if types.get(d.get("critere")) == t)
+        return (-r["score"], -points("metier"), -points("lieu"), -r.get("nb_trouves", 0))
+    return sorted(anciens + nouveaux, key=cle)[:NB_RESULTATS]
 
 
 def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander_ia, signaler=_rien) -> dict:
@@ -628,14 +675,28 @@ def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander
     try:
         signaler("Je regarde si cette recherche a déjà été faite")
         candidats = charger_candidats(supabase)
-        precedente = recherche_deja_faite(supabase, texte, candidats)
+        precedente = recherche_precedente(supabase, texte)
         if precedente:
             actifs = {c["cv_id"] for c in candidats}       # un candidat qui a retiré son CV depuis n'apparaît plus
+            nouveaux = publies_depuis(candidats, precedente["cree_le"])
+            quand = date_lisible(precedente["cree_le"])
+            if not nouveaux:
+                reponse = {"message": precedente["message"], "criteres": precedente["criteres"],
+                           "resultats": [r for r in precedente["resultats"] if r.get("cv_id") in actifs],
+                           "avertissement": None, "reprise_du": precedente["cree_le"]}
+                signaler(f"Déjà faite le {quand}, et aucun CV publié depuis : je reprends son résultat")
+                enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
+                return reponse
+            # Des CV sont arrivés (ou ont été corrigés) depuis : on ne lit qu'eux, et on les classe avec les anciens
+            signaler(f"Déjà faite le {quand} : je lis seulement les {len(nouveaux)} CV publiés ou corrigés depuis")
+            resultats, non_verifies = classer_avec_la_base(precedente["criteres"], nouveaux, supabase, demander_ia, signaler)
+            ids_nouveaux = {c["cv_id"] for c in nouveaux}
+            anciens = [r for r in precedente["resultats"] if r.get("cv_id") in actifs and r.get("cv_id") not in ids_nouveaux]
             reponse = {"message": precedente["message"], "criteres": precedente["criteres"],
-                       "resultats": [r for r in precedente["resultats"] if r.get("cv_id") in actifs],
-                       "avertissement": None, "reprise_du": precedente["cree_le"]}
-            signaler(f"Déjà faite le {date_lisible(precedente['cree_le'])}, et aucun CV publié depuis : je reprends son résultat")
-            enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
+                       "resultats": fusionner(anciens, resultats, precedente["criteres"]),
+                       "avertissement": avertir(non_verifies)}
+            enregistrer_recherche(supabase, recruteur_id, texte, "incomplete" if non_verifies else "complete",
+                                  reponse, reprise_de=precedente["id"])
             return reponse
         signaler("Nouvelle recherche : je vais lire les CV")
         reponse = rechercher([texte], supabase, demander_ia, signaler, candidats=candidats)

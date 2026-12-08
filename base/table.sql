@@ -551,3 +551,13 @@ create policy "Lire les messages de ses conversations" on public.messages_assist
     select 1 from public.conversations_assistant c
     where c.id = messages_assistant.conversation_id
       and c.utilisateur_id = auth.uid() and c.mis_a_jour_le > now() - interval '30 days'));
+
+
+-- ════════════════════════════════════════════════════════════════
+--  Migration (08/12/2026) : le résumé du CV en phrases (on peut la relancer sans risque)
+--  L'IA l'écrit au dépôt, dans le même appel que la fiche ; le candidat le voit en premier et peut le corriger.
+--  resume_modifie : le candidat a corrigé ou complété le résumé (la recherche lit alors ses phrases).
+-- ════════════════════════════════════════════════════════════════
+alter table public.fiches_cv
+  add column if not exists resume         text,
+  add column if not exists resume_modifie boolean not null default false;
