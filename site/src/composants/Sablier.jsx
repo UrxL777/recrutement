@@ -6,6 +6,8 @@
 //   - sous le sablier, le compte rendu en direct : les étapes envoyées par le serveur au moment où il les commence
 //     (pas de phrases minutées). Une seule ligne : chaque nouvelle étape remplace la précédente (elle glisse
 //     et apparaît en fondu), avec des points qui s'animent ; la page ne se remplit pas de phrases
+//   - le sablier est posé dans un rond bleu marine (avec un halo bleu clair) : sur le fond blanc, le verre clair
+//     se perdait ; sur le bleu marine, le verre et le sable doré ressortent
 //   - useId : chaque sablier a ses propres identifiants de dégradés et de découpes
 import { useId } from 'react'
 
@@ -16,7 +18,8 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
   const liste = etapes.length ? etapes : ['Je contacte le serveur']   // seule la dernière est affichée
   return (
     <section aria-live="polite" className="mt-8 flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 pt-9 pb-8 text-center">
-  <svg width="84" height="136" viewBox="18 12 84 136" aria-hidden="true">
+  <div className="grid h-[164px] w-[164px] place-items-center rounded-full bg-marine shadow-[0_0_0_10px_var(--color-ciel),0_18px_40px_rgba(11,31,68,.25)]">
+  <svg width="76" height="124" viewBox="18 12 84 136" aria-hidden="true">
     <defs>
       <linearGradient id={`${id}-verre`} x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stopColor="#cfe0f7" stopOpacity=".75" /><stop offset=".3" stopColor="#ffffff" stopOpacity=".2" />
@@ -69,7 +72,7 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
       </g>
       {/* les reflets du verre */}
       <path d="M33 23 C21 56 54 70 57 80 C54 90 21 104 33 137 Q60 145 87 137 C99 104 66 90 63 80 C66 70 99 56 87 23 Q60 15 33 23 Z"
-        fill="none" stroke="#8aa5cf" strokeWidth="1.4" />
+        fill="none" stroke="#c9d8f2" strokeWidth="1.6" />
       <path d="M36 30 C30 48 40 60 50 69" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" opacity=".85" />
       <path d="M35 128 C31 116 36 104 46 96" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" opacity=".7" />
       <path d="M84 34 C88 46 84 56 76 64" fill="none" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" opacity=".5" />
@@ -77,7 +80,8 @@ export default function Sablier({ titre = 'Recherche en cours…', etapes = [] }
       <animateTransform attributeName="transform" type="rotate" values="0 60 80;0 60 80;180 60 80" keyTimes="0;.885;1" calcMode="spline" keySplines="0 0 1 1;.45 0 .55 1" dur={CYCLE} repeatCount="indefinite" />
     </g>
   </svg>
-      <h2 className="mt-4 text-lg font-bold text-marine">{titre}</h2>
+  </div>
+      <h2 className="mt-7 text-lg font-bold text-marine">{titre}</h2>
       <p className="mt-3 flex min-h-[3rem] w-full max-w-md items-start justify-center text-center text-sm font-medium text-marine"
         role="status" aria-live="polite">
         {/* la clé change à chaque étape : React remplace la ligne, et l'animation d'entrée rejoue */}
