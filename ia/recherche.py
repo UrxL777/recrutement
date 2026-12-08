@@ -57,7 +57,7 @@ Juge au sens, pas aux mots : une même chose dite autrement compte (« agronome 
 Mais sois strict sur ce qui est demandé : un métier voisin ou du même domaine n'est pas le métier demandé (une aide-soignante n'est pas une infirmière) : "absent".
 - "preuve" : la phrase du CV qui justifie ta réponse, recopiée mot pour mot, ou null si le statut est "absent".
 - "traduction" : si la preuve n'est pas en français (CV en anglais, en espagnol…), sa traduction en français, courte et fidèle (« Led a team of 4 engineers » → « A dirigé une équipe de 4 ingénieurs ») ; null si la preuve est déjà en français.
-- "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par « Il » ou « Elle », d'après le prénom et le métier du candidat (« Directrice », « Cheffe » : « Elle »), et conjugue à la 3e personne, en français correct (« Je ne bois pas d'alcool » → « Il ne boit **pas d'alcool**. »). Reprends les mots du CV, pas ceux du recruteur (le CV dit « pas d'alcool » et le recruteur « jamais d'alcool » : écris « pas d'alcool »). Termine par un point. Entoure de ** ** les mots qui répondent à la recherche : « Il a des compétences en **Excel**. », « Il parle **dioula**, sa langue maternelle. », « Il a le **permis C**. », « Cheffe de cuisine au Restaurant Le Baobab, elle encadre une **équipe de 10 cuisiniers**. ». Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
+- "explication" : pour le recruteur, une courte phrase en français correct qui dit pourquoi (sans deux-points, sans liste), null si le statut est "absent". Commence par le prénom du candidat (jamais « Il » ou « Elle » : ne devine pas le genre ; sans prénom, « Ce candidat »), et conjugue à la 3e personne, en français correct (« Je ne bois pas d'alcool » → « Ibrahim ne boit **pas d'alcool**. »). Reprends les mots du CV, pas ceux du recruteur (le CV dit « pas d'alcool » et le recruteur « jamais d'alcool » : écris « pas d'alcool »). Termine par un point. La phrase nomme toujours ce qui répond à la recherche, et l'entoure de ** ** : « Uriel a des compétences en **Excel**. », « Mamadou parle **dioula**, sa langue maternelle. », « Ibrahim a le **permis C**. », « Ibrahim joue au **football** le dimanche. » (pas seulement « joue le dimanche »), « Cheffe de cuisine au Restaurant Le Baobab, Ruth encadre une **équipe de 10 cuisiniers**. ». Pas de majuscule au milieu de la phrase, sauf pour un nom propre ou un sigle (« une Équipe » → « une équipe »). Pas de remarque sur ce qui manque (« sans préciser le niveau ») : dis seulement ce que le candidat a. N'ajoute rien que le CV ne dit pas.
 Dans une liste (compétences, langues, qualités…), recopie seulement l'élément utile (« Python »), pas toute la liste.
 Une langue « parle allemand », « parle anglais » demande de pouvoir s'en servir : un niveau « notions », « débutant », « scolaire » ou A1-A2 est "partiel", jamais "trouve".
 Un intitulé de poste seul ne prouve pas une action : « Directrice », « Chef de projet », « Chef d'atelier » laissent supposer qu'on encadre une équipe sans le dire : "partiel". Pour "trouve", il faut une phrase qui dit l'action (« Encadrement de 4 apprentis »). Une équipe chiffrée sous un poste de chef (« Équipe de 10 cuisiniers » sous « Cheffe de cuisine ») dit l'action : "trouve".
@@ -292,7 +292,7 @@ def avec_rubrique(preuve: str, texte: str) -> str:
 
 
 def entete_candidat(candidat: dict) -> str:
-    """« Candidat : Awa Doumbia, Directrice des ressources humaines » : le prénom et le métier disent à l'IA « il » ou « elle »."""
+    """« Candidat : Awa Doumbia, Directrice des ressources humaines » : l'IA commence ses phrases par ce prénom."""
     fiche, profil = candidat.get("fiche") or {}, candidat.get("profil") or {}
     nom = " ".join(x for x in (fiche.get("prenom") or profil.get("prenom"), fiche.get("nom") or profil.get("nom")) if x)
     return f"Candidat : {nom or 'nom non précisé'}, {fiche.get('titre') or 'métier non précisé'}"
@@ -377,7 +377,9 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
                 preuve = str(v.get("preuve") or "").strip(" -•*·\t\n") or None
                 # Contrôle Python : la preuve doit être écrite dans le CV
                 explication = str(v.get("explication") or "").strip() or None
-                traduction = str(v.get("traduction") or "").strip() or None
+                traduction = str(v.get("traduction") or "").strip(" «»\"") or None
+                if traduction and re.sub(r"[^a-z0-9]", "", normaliser(traduction)) == re.sub(r"[^a-z0-9]", "", normaliser(preuve)):
+                    traduction = None      # preuve déjà en français : la « traduction » serait une simple copie
                 if statut != "absent" and (not preuve or not preuve_ecrite(preuve, textes_cv[cv_id])):
                     print(f"[PREUVE REFUSÉE] CV {cv_id}, « {v['critere']} » : {preuve!r}")
                     statut, preuve, explication = ("partiel" if statut == "trouve" else "absent"), None, None
