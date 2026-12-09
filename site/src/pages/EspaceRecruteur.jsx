@@ -1,7 +1,9 @@
-// L'espace recruteur, en trois onglets (comme la maquette validée) :
+// L'espace recruteur, dans le cadre commun (CadreEspace : haut de page, menu, pied de page), comme la maquette validée.
+// Sur ordinateur, il s'ouvre sur l'accueil (AccueilEspace : comment ça marche, raccourcis) ; sur téléphone, directement sur la recherche.
+// Puis trois onglets :
 //   1. Rechercher : le recruteur écrit ce qu'il cherche ; le serveur IA (/rechercher) rend les candidats classés,
 //      avec, pour chaque critère, la phrase d'explication de l'IA (les mots qui répondent à la recherche, entourés
-//      de ** par l'IA, sont mis en valeur), puis ses autres compétences (« qui pourraient vous intéresser ») ; le texte exact du CV reste vérifié par le serveur. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
+//      de ** par l'IA, sont mis en valeur ; pour un CV dans une autre langue : la phrase du CV puis sa traduction entre guillemets), puis ses autres compétences (« qui pourraient vous intéresser ») ; le texte exact du CV reste vérifié par le serveur. « Voir le CV » ouvre le fichier d'origine ; « Contacter » envoie une offre (table contacts).
 //      Une seule barre de recherche (comme LinkedIn) : pour chercher autre chose, on réécrit et on relance.
 //      Pendant la recherche, le sablier affiche les étapes envoyées en direct par le serveur.
 //      Barre vide : le bouton reste cliquable mais ne lance rien ; un message dit quoi remplir.
@@ -13,7 +15,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { appelerServeurEnDirect, ouvrirCv, supabase } from '../supabase'
 import { dureeLisible } from './EspaceCandidat'
 import { useNavigationEspace } from '../composants/navigationEspace'
-import Onglets, { ICONES as ICONES_MENU } from '../composants/Onglets'
+import { ICONES as ICONES_MENU } from '../composants/Onglets'
+import CadreEspace, { useEcranLarge } from '../composants/CadreEspace'
+import AccueilEspace from '../composants/AccueilEspace'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import Sablier from '../composants/Sablier'
 import Assistant, { NOM_ASSISTANT } from '../composants/Assistant'
@@ -32,14 +36,13 @@ function Explication({ texte }) {
     i % 2 ? <mark key={i} className="rounded bg-or/25 px-0.5 font-semibold text-marine">{morceau}</mark> : morceau)
 }
 // Les autres compétences du candidat (celles que les phrases ne citent pas encore), en une phrase :
-// « Il a aussi des compétences en A, B et C, qui pourraient vous intéresser. » (5 au maximum, puis « … »)
+// « Ruth a aussi des compétences en A, B et C, qui pourraient vous intéresser. » (5 au maximum, puis « … »)
 const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 function autresCompetences(r) {
   const phrases = sansAccents(r.criteres.map((c) => c.explication || '').join(' '))
   const autres = (r.fiche?.competences || []).filter((x) => typeof x === 'string' && x && !phrases.includes(sansAccents(x)))
   if (!autres.length) return null
-  const premiere = r.criteres.map((c) => c.explication || '').find((t) => /^(Il|Elle)\b/.test(t))
-  const sujet = premiere ? premiere.split(' ')[0] : 'Ce profil'
+  const sujet = r.prenom || 'Ce candidat'
   const cites = autres.slice(0, 5)        // 5 au maximum, pour garder la carte courte
   const liste = autres.length > 5 ? `${cites.join(', ')}…`
     : cites.length > 1 ? `${cites.slice(0, -1).join(', ')} et ${cites.at(-1)}` : cites[0]
@@ -141,7 +144,10 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
               title={(CRITERE[c.statut] || CRITERE.absent).texte} aria-label={(CRITERE[c.statut] || CRITERE.absent).texte}>{(CRITERE[c.statut] || CRITERE.absent).icone}</span>
             <span>
             <span className="font-medium">{c.critere}</span>
-            {c.explication ? (
+            {c.traduction && c.preuve ? (
+              // CV dans une autre langue : la phrase du CV telle quelle, puis sa traduction entre guillemets
+              <span className="text-slate-700"> : <mark className="rounded bg-or/25 px-0.5 font-semibold text-marine">{c.preuve}</mark> « {c.traduction} »</span>
+            ) : c.explication ? (
               <span className="text-slate-700"> : <Explication texte={c.explication} /></span>
             ) : (
               <span className="text-slate-500"> : {c.preuve ? `« ${c.preuve} »`
@@ -204,11 +210,12 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
 
   return (
     <div>
-      <h1 className="flex items-center gap-2.5 text-2xl font-bold">Bonjour {prenom} <MainSalut /></h1>
-      <p className="mt-1 text-slate-600">Trouvez le bon candidat : décrivez le profil comme à un collègue (métier, compétences, expérience, lieu, et tout autre critère). L'IA lit tous les CV et vous montre les preuves.</p>
+      {/* sur ordinateur, le bonjour et l'explication sont dans le haut de page bleu marine */}
+      <h1 className="flex items-center gap-2.5 text-2xl font-bold sm:hidden">Bonjour {prenom} <MainSalut /></h1>
+      <p className="mt-1 text-slate-600 sm:hidden">Trouvez le bon candidat : décrivez le profil comme à un collègue (métier, compétences, expérience, lieu, et tout autre critère). L'IA lit tous les CV et vous montre les preuves.</p>
 
       {/* 1. La barre de recherche : la seule. Pour chercher autre chose, on réécrit dedans et on relance */}
-      <form noValidate onSubmit={(e) => { e.preventDefault(); chercher() }} className="mt-6 flex flex-col gap-3 md:flex-row md:items-start">
+      <form noValidate onSubmit={(e) => { e.preventDefault(); chercher() }} className="mt-6 flex sm:mt-0 flex-col gap-3 md:flex-row md:items-start">
         <span className="relative block w-full">
           <span className="pointer-events-none absolute top-6 left-4 -translate-y-1/2 text-principal"><IconeLoupe taille={18} /></span>
           <input value={saisie} onChange={(e) => { setSaisie(e.target.value); if (vide) setVide(false) }}
@@ -265,7 +272,9 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
 
 // ── L'espace recruteur : les trois onglets ──
 export default function EspaceRecruteur({ profil }) {
-  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace('rechercher')   // dans l'adresse : « Retour » marche
+  const large = useEcranLarge()   // sur ordinateur, l'espace s'ouvre sur l'accueil ; sur téléphone, directement sur la recherche
+  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace(large ? 'accueil' : 'rechercher')   // dans l'adresse : « Retour » marche
+  const vu = onglet === 'accueil' && !large ? 'rechercher' : onglet   // pas d'accueil sur téléphone
   const [contacts, setContacts] = useState([])
   const [cvs, setCvs] = useState({})           // candidat_id → { chemin, titre, annees }
   const [nonLus, setNonLus] = useState({})     // contact_id → messages reçus non lus
@@ -315,20 +324,33 @@ export default function EspaceRecruteur({ profil }) {
   }))
   const nbMessages = Object.values(nonLus).reduce((a, b) => a + b, 0)
 
+  const repondu = contacts.filter((c) => c.statut !== 'en_attente').length
   return (
-    <div className="pb-20 sm:pb-0">
-      <Onglets actif={onglet} onChanger={allerA} onglets={[
+    <CadreEspace profil={profil} actif={vu} onChanger={allerA}
+      menu={[
         { id: 'rechercher', texte: 'Rechercher', icone: ICONES_MENU.rechercher, teinte: 'bleu' },
         { id: 'recrutements', texte: 'Mes recrutements', icone: ICONES_MENU.recrutements, teinte: 'violet', nb: nbMessages },
         { id: 'vivier', texte: 'Vivier', icone: ICONES_MENU.vivier, teinte: 'sarcelle' },
-      ]} />
+      ]}
+      entetes={{
+        accueil: [`Bonjour ${profil.prenom}, trouvez le bon talent`, 'Décrivez la personne que vous cherchez, avec vos mots. L\'IA lit chaque CV et vous montre, preuves à l\'appui, les profils qui correspondent.'],
+        rechercher: ['Rechercher un candidat', 'Décrivez le profil comme à un collègue (métier, compétences, expérience, lieu, et tout autre critère). L\'IA lit tous les CV et vous montre les preuves.'],
+        recrutements: ['Mes recrutements', 'Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.'],
+        vivier: ['Mon vivier', 'Tous les candidats que vous avez contactés et leur CV, au même endroit.'],
+      }}
+      accueil={{ bouton: 'Lancer une recherche', onBouton: () => allerA('rechercher') }}>
+      {/* L'accueil : sur ordinateur seulement */}
+      <div hidden={vu !== 'accueil'}>
+        <AccueilEspace role="recruteur" onAller={allerA} bouton="Lancer une recherche" onBouton={() => allerA('rechercher')}
+          chiffres={{ rechercher: 'Nouvelle recherche', recrutements: contacts.length ? `${contacts.length} candidat${contacts.length > 1 ? 's' : ''} contacté${contacts.length > 1 ? 's' : ''}${repondu ? ` · ${repondu} réponse${repondu > 1 ? 's' : ''}` : ''}` : 'Aucun candidat contacté', vivier: `${contacts.length} CV gardé${contacts.length > 1 ? 's' : ''}` }} />
+      </div>
       {erreur && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{erreur}</p>}
 
       {/* Les trois onglets restent en place (seul l'onglet choisi est visible) : en passant de l'un à l'autre,
           rien n'est rechargé ni perdu (recherche en cours, message en cours d'écriture…) */}
-      <div hidden={onglet !== 'rechercher'}><Recherche prenom={profil.prenom} contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} /></div>
+      <div hidden={vu !== 'rechercher'}><Recherche prenom={profil.prenom} contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} /></div>
 
-      <div hidden={onglet !== 'recrutements'}>
+      <div hidden={vu !== 'recrutements'}>
         <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-violet-100 text-violet-600" titre="Mes recrutements">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</TitrePage>
         <div className="mb-3 flex flex-wrap gap-1.5">
           {FILTRES.map(([k, t]) => (
@@ -353,7 +375,7 @@ export default function EspaceRecruteur({ profil }) {
           )} />
       </div>
 
-      <div hidden={onglet !== 'vivier'}>
+      <div hidden={vu !== 'vivier'}>
         <TitrePage icone={ICONES_MENU.vivier} couleur="bg-teal-100 text-teal-600" titre="Vivier de candidats">Tous les candidats que vous avez contactés et leur CV, au même endroit.</TitrePage>
         {contacts.length === 0 && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-slate-600">Votre vivier est vide : les candidats que vous contactez apparaîtront ici.</p>}
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -378,6 +400,6 @@ export default function EspaceRecruteur({ profil }) {
       {aContacter && <FenetreContact candidat={aContacter} moi={profil.id} onFermer={() => setAContacter(null)}
         onEnvoye={() => { setAContacter(null); charger() }} />}
       <Assistant profil={profil} masquer={!!ouverte} />
-    </div>
+    </CadreEspace>
   )
 }

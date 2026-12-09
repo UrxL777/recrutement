@@ -6,6 +6,8 @@ RecrutSmart : l'analyse d'un CV, en deux temps. Rien n'est enregistré tant que 
      - l'IA lit le texte brut et range tout ce qu'il contient : identité, métier, expériences,
        compétences, formations, certifications, projets, langues (chacun dans sa colonne),
        puis le « surplus » par rubrique dans autres_informations (qualités, loisirs, habitudes…)
+     - pour chaque poste, ses missions (« Encadrement de 4 apprentis ») : le résumé lu par la recherche contient ainsi
+       tout ce qui est utile, et le CV complet n'est plus jamais relu
      - Python vérifie ce qui doit être exact : liens, e-mail, téléphone, dates, âge ; il CALCULE les années d'expérience ;
        il retire toute compétence, formation, certification, projet ou langue qui n'est pas écrit dans le CV
      - dans le même appel, l'IA écrit le RÉSUMÉ du CV en quelques phrases (métier, poste actuel, compétences,
@@ -38,7 +40,7 @@ Les dates regroupées à part appartiennent, dans l'ordre où elles apparaissent
 S'il y a moins de dates que d'éléments, certains éléments n'ont pas de date : laisse-les sans date (null) plutôt que de leur donner la date d'un autre élément. Compte les dates : chacune ne sert qu'une fois.
 Le titre d'une partie peut être séparé de son contenu : une liste de mots isolés, souvent à la fin du texte (qualités, atouts, loisirs…), appartient à la partie dont le titre est resté vide plus haut ; ne la laisse pas de côté.
 Chaque CV est écrit différemment : comprends chaque partie d'après son contenu, quel que soit son titre (« domaine », « métier », « atouts », « savoir-être »…).
-Écris tout en français.
+Écris tout en français, SAUF ce qui se recopie avec les mots du CV (missions, compétences, intitulés, présentation) : garde-le tel qu'il est écrit, dans la langue du CV, sans le traduire (Python vérifie ensuite qu'il est bien écrit dans le CV).
 
 Règles :
 - N'invente rien et ne devine rien : seulement ce qui est écrit dans le CV. Une information absente vaut null ou une liste vide.
@@ -46,7 +48,7 @@ Règles :
 - "nom" : le nom de famille ; "prenom" : tous les prénoms, tels qu'ils sont écrits.
 - "titre" : le domaine ou le métier écrit en tête du CV, avec les mots du CV, mais SANS les mots qui disent seulement où en est le candidat (apprenant, étudiant, stagiaire, élève, en formation, aspirant, futur) : « APPRENANT DATA, IA & DÉVELOPPEMENT WEB » → « Data, IA & Développement web ». N'ajoute aucun mot. Seulement si le CV n'a aucun intitulé, déduis le domaine de l'ensemble du CV.
 - "date_naissance" au format AAAA-MM-JJ, seulement si elle est écrite. "age" : un nombre, seulement si l'âge est écrit (« 25 ans »).
-- "experiences" : les emplois et les stages. "debut" et "fin" au format AAAA-MM, ou AAAA si le mois n'est pas écrit ; "fin" vaut "aujourd'hui" pour un poste en cours, null si elle n'est pas écrite. "periode" : la période recopiée telle qu'elle est écrite, ou null.
+- "experiences" : les emplois et les stages. "debut" et "fin" au format AAAA-MM, ou AAAA si le mois n'est pas écrit ; "fin" vaut "aujourd'hui" pour un poste en cours, null si elle n'est pas écrite. "periode" : la période recopiée telle qu'elle est écrite, ou null. "missions" : TOUTES les tâches et réalisations écrites sous ce poste, une par élément, recopiées mot pour mot DANS LA LANGUE DU CV, sans les traduire (« Encadrement de 4 apprentis », « Led a team of 4 engineers ») ; liste vide s'il n'y en a pas.
 - "competences" : tous les langages, outils, logiciels et savoir-faire cités n'importe où dans le CV (y compris dans les expériences et les projets), chacun une seule fois, recopié avec les mots du CV (« Power BI », « gestion de stock »). Pas les qualités humaines (elles vont dans autres_informations).
   Écris chaque compétence avec une minuscule au début, même si le CV met une majuscule (« Soudure » → « soudure », « Gestion de flotte » → « gestion de flotte »), SAUF les noms propres, qui gardent leurs majuscules : logiciels, langages, marques, sigles (« Excel », « Python », « SYDAM World », « HACCP », « AutoCAD »).
 - "formations" : les diplômes, études et formations suivies (y compris en cours). "intitule" : le diplôme ou la formation avec les mots du CV ; "etablissement" : l'école, l'université ou le centre ; "periode" : les dates recopiées telles qu'elles sont écrites, ou « en cours », ou null.
@@ -54,14 +56,15 @@ Règles :
 - "projets" : les projets réalisés (personnels, scolaires ou professionnels). "titre" : le nom du projet avec les mots du CV ; "description" : une phrase courte, seulement ce que dit le CV ; "outils" : les outils cités pour ce projet.
 - "langues" : chaque langue parlée, avec son niveau tel qu'il est écrit (ou null).
 - "autres_informations" : tout le reste du CV, par rubrique, dans cet ordre quand elles existent : qualités, centres d'intérêt et loisirs, puis tout ce qui reste (disponibilité, permis, situation familiale, habitudes, alimentation, religion, et toute autre information). Ne crée une rubrique que si le CV en parle.
+  Si le CV a une phrase de présentation (profil, à propos, objectif), mets-la en premier, dans une rubrique « Présentation », recopiée telle qu'elle est écrite.
   "titre" : le nom court de la rubrique, en français, même si le CV utilise un autre mot (« Qualités » pour soft skills ou savoir-être, « Centres d'intérêt » pour hobbies ou loisirs, « Permis », « Alimentation », « Religion », « Disponibilité »…) ; "contenu" : une seule ligne, les éléments séparés par des virgules, sans point final.
   Ne répète pas ici ce qui a déjà sa place (nom, métier, contact, liens, expériences, compétences, formations, certifications, projets, langues).
-- "resume" : le résumé du CV que verra le candidat, en 4 à 7 phrases simples et correctes, en français, à la 3e personne (« Il » ou « Elle », d'après le CV ; à défaut, le prénom). Dans cet ordre : le métier et la ville ; le poste actuel ou le dernier (entreprise et depuis quand), sans détailler les autres expériences ; TOUTES les compétences ; TOUS les diplômes, formations et certifications ; les langues ; les qualités, les loisirs et toutes les autres informations (habitudes, alimentation, religion, permis…). Pas l'âge, pas le nombre d'années d'expérience (ils sont calculés et affichés à part), pas de projets, pas de contact. Aucun titre, aucune liste, aucun emoji. Seulement ce qui est écrit dans le CV.
+- "resume" : le résumé du CV que verra le candidat, en 4 à 7 phrases simples et correctes, en français, à la 3e personne, avec le prénom du candidat (« Ruth est cuisinière à Abidjan. » ; jamais « Il » ou « Elle » : ne devine pas le genre ; sans prénom, « Ce candidat »). Le genre ou la nationalité seulement si le candidat les a écrits. Dans cet ordre : le métier et la ville ; le poste actuel ou le dernier (entreprise et depuis quand), sans détailler les autres expériences ; TOUTES les compétences ; TOUS les diplômes, formations et certifications ; les langues ; les qualités, les loisirs et toutes les autres informations (habitudes, alimentation, religion, permis…). Pas l'âge, pas le nombre d'années d'expérience (ils sont calculés et affichés à part), pas de projets, pas de contact. Aucun titre, aucune liste, aucun emoji. Seulement ce qui est écrit dans le CV.
 
 Réponds uniquement en JSON :
 {"nom": texte ou null, "prenom": texte ou null, "date_naissance": texte ou null, "age": nombre ou null,
  "email": texte ou null, "telephone": texte ou null, "localisation": texte ou null, "titre": texte ou null,
- "experiences": [{"poste": texte, "entreprise": texte ou null, "debut": texte ou null, "fin": texte ou null, "periode": texte ou null}],
+ "experiences": [{"poste": texte, "entreprise": texte ou null, "debut": texte ou null, "fin": texte ou null, "periode": texte ou null, "missions": [texte]}],
  "competences": [texte],
  "formations": [{"intitule": texte, "etablissement": texte ou null, "periode": texte ou null}],
  "certifications": [{"intitule": texte, "organisme": texte ou null, "periode": texte ou null}],
@@ -343,12 +346,15 @@ def controler_parties(brute: dict, texte: str) -> dict:
 def controler_fiche(brute: dict, texte: str) -> dict:
     """Remet la fiche de l'IA en forme et vérifie ce qui doit être exact."""
     aujourd_hui = date.today()
+    ts_cv = _simplifier(texte)
     experiences = []
     for e in brute.get("experiences") or []:
         if not isinstance(e, dict) or not _texte(e.get("poste")):
             continue
         exp = {"poste": _texte(e.get("poste")), "entreprise": _texte(e.get("entreprise")),
-               "debut": _texte(e.get("debut")), "fin": _texte(e.get("fin")), "periode": _periode(e.get("periode"), texte)}
+               "debut": _texte(e.get("debut")), "fin": _texte(e.get("fin")), "periode": _periode(e.get("periode"), texte),
+               # les missions écrites sous ce poste : chacune doit être écrite dans le CV (sinon Python la retire)
+               "missions": _sans_doublons([m for m in _liste_textes(e.get("missions")) if ecrit_dans_le_cv(m, ts_cv)], lambda m: m)}
         exp["duree"] = annees_experience([exp], texte, aujourd_hui)   # la durée de ce poste, calculée par Python
         experiences.append(exp)
     date_naissance = date_naissance_du_cv(brute.get("date_naissance"), texte)
