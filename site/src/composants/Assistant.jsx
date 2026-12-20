@@ -5,7 +5,9 @@
 //     « Retour » du navigateur ferme le panneau ou revient à l'écran précédent, sans sortir de l'application.
 //   - les conversations sont gardées en base (lues ici avec Supabase, chacun ne voit que les siennes) ;
 //     elles disparaissent 30 jours après leur dernier message, ou quand on les supprime
-//   - un message part au serveur (/assistant), qui l'enregistre, fait répondre l'agent et enregistre sa réponse
+//   - un message part au serveur (/assistant), qui l'enregistre, fait répondre l'agent et enregistre sa réponse.
+//     Recruteur : s'il demande des candidats, l'agent lance la vraie recherche (la même que « Rechercher ») et répond
+//     avec ses vrais résultats ; pendant ce temps, une phrase dit qu'il lit les CV (cela peut prendre une minute)
 //   - candidat : le CV déposé mais pas encore publié (gardé par le navigateur) est envoyé avec la question,
 //     pour que l'agent le lise aussi
 //   - les réponses sont mises en forme comme dans Open Data (react-markdown : listes, gras ; pas de trait, pas de tableau)
@@ -22,7 +24,7 @@ import { IconeBulle, IconeCarrePlus, IconeCroix, IconeEnvoyer, IconeEtincelle, I
 export const NOM_ASSISTANT = 'Matchy'   // de « match » : il fait correspondre un poste et un candidat
 
 const SUGGESTIONS = {
-  recruteur: ['Je cherche quelqu\'un dans la data : que dois-je taper ?', 'Pourquoi ces candidats sont-ils sortis ?', 'Lequel a le plus d\'expérience ?'],
+  recruteur: ['Trouvez-moi un comptable qui habite à Cocody', 'Pourquoi ces candidats sont-ils sortis ?', 'Lequel a le plus d\'expérience ?'],
   candidat: ['Comment être trouvé plus vite par les recruteurs ?', 'Que dois-je améliorer dans mon CV ?', 'Mes compétences sont-elles bien visibles ?'],
 }
 
@@ -70,6 +72,7 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
   const [messages, setMessages] = useState([])
   const [saisie, setSaisie] = useState('')
   const [occupe, setOccupe] = useState(false)
+  const [long, setLong] = useState(false)   // la réponse tarde : l'agent est sans doute en train de lire les CV
   const [erreur, setErreur] = useState('')
   const bas = useRef(null)
   const cleSaisie = `assistant_${conversationId || 'nouvelle'}`
@@ -101,7 +104,8 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
   async function envoyer(texte = saisie) {
     const message = texte.trim()
     if (!message || occupe) return
-    setErreur(''); setOccupe(true)
+    setErreur(''); setOccupe(true); setLong(false)
+    const minuteur = setTimeout(() => setLong(true), 4000)
     setMessages((avant) => [...avant, { id: `envoi-${Date.now()}`, role: 'utilisateur', contenu: message }])
     setSaisie(''); garderMessageEnCours(cleSaisie, '')
     try {
@@ -115,7 +119,8 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
       setSaisie(message); garderMessageEnCours(cleSaisie, message)   // le message n'est pas perdu : on peut le renvoyer
       setMessages((avant) => avant.filter((m) => !String(m.id).startsWith('envoi-') || m.contenu !== message))
     }
-    setOccupe(false)
+    clearTimeout(minuteur)
+    setOccupe(false); setLong(false)
   }
 
   async function supprimer(id) {
@@ -207,6 +212,7 @@ export default function Assistant({ profil, masquer = false }) {   // masquer : 
               {occupe && (
                 <div className="flex items-center gap-1 px-1 py-2" aria-label={`${NOM_ASSISTANT} écrit`}>
                   {[0, 150, 300].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-principal" style={{ animationDelay: `${d}ms` }} />)}
+                  {long && profil.role === 'recruteur' && <span className="ml-2 text-xs text-slate-500">Si vous demandez des candidats, je lis les CV : cela peut prendre une minute.</span>}
                 </div>
               )}
             </div>

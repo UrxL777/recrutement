@@ -6,7 +6,11 @@ La démarche :
      elle disparaît 30 jours après son dernier message, ou quand l'utilisateur la supprime
   2. le contexte dépend de qui parle :
        - recruteur : comment la recherche fonctionne (pour l'aider à bien formuler sa demande)
-                     + sa dernière recherche et ses résultats (pour répondre sur ces candidats)
+                     + sa dernière recherche et ses résultats (pour répondre sur ces candidats).
+                     Quand il demande des candidats (« J'ai besoin d'un développeur Kotlin »), l'IA le comprend
+                     (vouloir_chercher), Matchy lance LA VRAIE RECHERCHE (la même que la barre « Rechercher »,
+                     enregistrée dans l'historique) et répond avec ses vrais résultats : il n'invente jamais un candidat
+                     ni un « aucun candidat »
        - candidat  : comment les recruteurs le trouvent (les mêmes règles que la recherche)
                      + son CV publié et sa fiche, et le CV qu'il vient de déposer s'il n'est pas encore publié
   3. la mémoire : les derniers messages de la conversation, relus dans la base
@@ -60,14 +64,15 @@ PROMPT_RECRUTEUR = """Tu es {nom}, l'assistant des recruteurs sur RecrutSmart, u
 Ton rôle :
 - Aider le recruteur à formuler sa recherche pour trouver les bons candidats : à partir de ce qu'il cherche (« quelqu'un dans la data »), tu proposes 1 à 3 demandes précises à taper dans la barre de recherche, avec le métier exact, les compétences ou outils clés, et seulement les critères utiles. Tu expliques en une phrase pourquoi, d'après les règles de la recherche (le métier est vérifié en premier, chaque critère ajouté réduit les résultats, une compétence n'est trouvée que si elle est écrite dans le CV…).
 - Expliquer les résultats de sa dernière recherche (donnés dans le contexte) : pourquoi un candidat est sorti, ce qui lui manque, comparer des candidats, dire lequel a le plus d'expérience… en citant les preuves et les chiffres du contexte.
-- Tu ne lances pas la recherche toi-même : c'est le recruteur qui tape sa demande dans la barre de recherche. S'il veut des candidats qui ne sont pas dans les résultats, propose-lui la demande à taper.
-- Tu ne connais que les candidats de la dernière recherche : ne parle jamais d'autres candidats.
+- Quand le recruteur demande des candidats, la recherche est lancée pour lui, et ses résultats sont donnés plus bas (« Recherche que tu viens de lancer »). Tu les présentes : pour chaque candidat (5 au plus, du meilleur score au moins bon), son nom en gras, son métier, son score, et en une phrase la preuve de ce qui correspond. S'il y en a plus, dis combien et invite à voir la liste complète dans l'onglet « Rechercher ». S'il n'y en a aucun, dis-le simplement et propose une demande plus large (un métier voisin, moins de critères).
+- Si la recherche a été lancée sans tenir compte du sexe (le recruteur a écrit « une développeuse », « un homme »…), dis-le en une phrase polie : la recherche porte sur le métier et les compétences, jamais sur le sexe.
+- Tu ne connais que les candidats de cette recherche ou de la dernière : ne parle jamais d'autres candidats, et ne dis jamais combien de candidats existent en dehors de ces résultats.
 
 {commun}
 
 {regles}
 
-Sa dernière recherche :
+{titre_recherche} :
 {derniere}"""
 
 PROMPT_CANDIDAT = """Tu es {nom}, l'assistant des candidats sur RecrutSmart, une plateforme de recrutement en Côte d'Ivoire. Tu parles à {qui}.
@@ -118,8 +123,13 @@ def contexte_recruteur(supabase, recruteur_id: str) -> str:
         .order("cree_le", desc=True).limit(1).execute().data or []
     if not lignes:
         return "Aucune recherche pour le moment."
-    r = lignes[0]
-    morceaux = [f"Demande tapée : « {r['texte']} » (le {r['cree_le'][:10]})",
+    return texte_recherche(lignes[0])
+
+
+def texte_recherche(r: dict) -> str:
+    """Une recherche (demande, critères compris, candidats avec leurs preuves) en texte compact, pour l'IA."""
+    quand = f" (le {r['cree_le'][:10]})" if r.get("cree_le") else ""
+    morceaux = [f"Demande : « {r['texte']} »{quand}",
                 "Critères compris : " + ", ".join(c.get("critere", "") for c in r["criteres"] or []),
                 f"{len(r['resultats'] or [])} candidat(s) trouvé(s), du meilleur score au moins bon :"]
     for i, c in enumerate(r["resultats"] or [], 1):
@@ -141,7 +151,34 @@ def contexte_recruteur(supabase, recruteur_id: str) -> str:
             if valeur:
                 details.append(f"   {libelle} : {json.dumps(valeur, ensure_ascii=False)[:300]}")
         morceaux.append("\n".join(details))
+    if r.get("avertissement"):
+        morceaux.append(f"Attention : {r['avertissement']}")
     return "\n".join(morceaux)
+
+
+PROMPT_INTENTION = """Tu lis une conversation entre un recruteur et Matchy, l'assistant de RecrutSmart.
+Décide si le DERNIER message du recruteur demande de trouver des candidats (« J'ai besoin d'un développeur Kotlin »,
+« Trouve-moi une comptable à Cocody », « Et avec 5 ans d'expérience ? » juste après une recherche).
+Ce n'est PAS une demande de candidats : une question sur des résultats déjà donnés (« Lequel a le plus d'expérience ? »),
+une demande de conseil pour formuler une recherche, une salutation, une question sur RecrutSmart.
+Si c'est une demande de candidats, écris la demande complète à lancer, en une phrase courte et neutre :
+- tous les critères utiles (métier, compétences, expérience, âge, lieu, langues…), en reprenant ceux des messages
+  précédents quand le recruteur précise sa demande (« Et avec 5 ans d'expérience ? ») ;
+- jamais le sexe, l'origine, la religion ou la situation familiale : « une développeuse Kotlin » → « Développeur Kotlin »,
+  et sans_sexe vaut true quand tu as dû enlever le sexe.
+Réponds en JSON : {"chercher": true ou false, "demande": "…" ou "", "sans_sexe": true ou false}"""
+
+
+def vouloir_chercher(memoire: list, demander_ia) -> dict | None:
+    """Le recruteur demande-t-il des candidats ? → {demande, sans_sexe}, sinon None (ou si l'IA ne répond pas)."""
+    echange = "\n".join(f"{'Recruteur' if m['role'] == 'user' else 'Matchy'} : {m['content'][:600]}" for m in memoire[-6:])
+    try:
+        avis = demander_ia([{"role": "system", "content": PROMPT_INTENTION}, {"role": "user", "content": echange}], max_tokens=300)
+    except Exception as erreur:
+        print(f"[ASSISTANT] intention non comprise ({str(erreur)[:100]})")
+        return None
+    demande = str(avis.get("demande") or "").strip()[:300]
+    return {"demande": demande, "sans_sexe": bool(avis.get("sans_sexe"))} if avis.get("chercher") and demande else None
 
 
 def contexte_candidat(supabase, candidat_id: str, brouillon: str | None) -> str:
@@ -173,11 +210,13 @@ def effacer_anciennes(supabase) -> None:
 
 
 def repondre(supabase, profil: dict, conversation_id: int | None, message: str, brouillon: str | None,
-             demander_texte) -> dict:
+             demander_texte, demander_ia=None, chercher=None) -> dict:
     """
     Enregistre le message, fait répondre l'assistant, enregistre sa réponse.
     profil : {id, role, prenom, nom}. demander_texte(messages) → la réponse de l'IA, en texte.
-    Rend {conversation_id, titre, reponse}.
+    Recruteur : demander_ia (réponse JSON) comprend s'il demande des candidats ; chercher(texte) lance alors la vraie
+    recherche (celle de la barre « Rechercher », enregistrée dans l'historique) et rend son résultat.
+    Rend {conversation_id, titre, reponse, recherche} (recherche : la demande lancée, ou None).
     """
     effacer_anciennes(supabase)
     maintenant = datetime.now(timezone.utc).isoformat()
@@ -201,10 +240,22 @@ def repondre(supabase, profil: dict, conversation_id: int | None, message: str, 
                for m in reversed(anciens)]
 
     qui = f"{profil.get('prenom') or ''} {profil.get('nom') or ''}".strip() or "un utilisateur"
+    voulue = None
     if profil["role"] == "recruteur":
         commun = COMMUN.format(nom=NOM_ASSISTANT, mission="aider à trouver les bons candidats et à comprendre les résultats de la recherche")
+        voulue = vouloir_chercher(memoire, demander_ia) if demander_ia and chercher else None
+        if voulue:
+            print(f"[ASSISTANT] recherche lancée : « {voulue['demande']} »")
+            resultat = chercher(voulue["demande"])
+            titre_recherche = "Recherche que tu viens de lancer pour lui (ses vrais résultats)"
+            if voulue["sans_sexe"]:
+                titre_recherche += " ; le sexe demandé a été retiré de la recherche"
+            derniere = texte_recherche({**resultat, "texte": voulue["demande"]}) if resultat.get("criteres") else \
+                f"Demande : « {voulue['demande']} ». La recherche n'a pas compris cette demande : {resultat.get('message') or ''}"
+        else:
+            titre_recherche, derniere = "Sa dernière recherche", contexte_recruteur(supabase, profil["id"])
         systeme = PROMPT_RECRUTEUR.format(nom=NOM_ASSISTANT, qui=f"{qui}, recruteur", commun=commun,
-                                          regles=REGLES_RECHERCHE, derniere=contexte_recruteur(supabase, profil["id"]))
+                                          regles=REGLES_RECHERCHE, titre_recherche=titre_recherche, derniere=derniere)
     else:
         commun = COMMUN.format(nom=NOM_ASSISTANT, mission="aider les candidats à améliorer leur CV pour être trouvés par les recruteurs")
         systeme = PROMPT_CANDIDAT.format(nom=NOM_ASSISTANT, qui=f"{qui}, candidat", commun=commun,
@@ -217,4 +268,5 @@ def repondre(supabase, profil: dict, conversation_id: int | None, message: str, 
         {"conversation_id": conversation_id, "role": "assistant", "contenu": reponse}).execute()
     supabase.table("conversations_assistant").update({"mis_a_jour_le": maintenant}).eq("id", conversation_id).execute()
     print(f"[ASSISTANT] {profil['role']} · conversation {conversation_id} · {len(memoire)} message(s) en mémoire")
-    return {"conversation_id": conversation_id, "titre": titre, "reponse": reponse}
+    return {"conversation_id": conversation_id, "titre": titre, "reponse": reponse,
+            "recherche": voulue["demande"] if voulue else None}
