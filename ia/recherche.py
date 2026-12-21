@@ -16,9 +16,10 @@ La démarche (simple) :
   5. Le sexe (seulement si le recruteur le demande clairement : « une femme », « un homme ») est un FILTRE :
      seuls restent les candidats dont le CV l'écrit (« Née le », « Né le », « Sexe : F », « Madame »… cherchés
      par Python ; sinon l'IA lit le début du CV : un métier ou un adjectif accordé au féminin ou au masculin,
-     « Aide-soignante dévouée », « Débrouillard »). Jamais d'après le prénom. Un métier écrit au féminin
-     (« développeuse ») n'est pas un critère de sexe : il cherche les hommes et les femmes, comme LinkedIn.
+     « Aide-soignante dévouée », « Débrouillard »). Jamais d'après le prénom.
      Les candidats dont le CV ne dit pas le sexe ne sont pas montrés ; le message dit combien.
+     Un métier écrit au féminin (« une développeuse ») cherche seulement des femmes ; au masculin (« un développeur »),
+     forme générale du français, il cherche les hommes et les femmes, sauf si « un homme » est écrit.
 Pendant ce temps, chaque étape est annoncée au moment où elle commence (signaler) : le site l'affiche
 sous le sablier, comme un compte rendu en direct.
 
@@ -40,7 +41,9 @@ NB_PASSAGES_PAR_CRITERE = 400  # passages proches demandés à la base, pour cha
 LONGUEUR_MAX_CV = 4000         # caractères du résumé envoyés à l'IA pour chaque candidat
 CANDIDATS_PAR_APPEL = 8        # résumés lus en un seul appel à l'IA
 NB_RESULTATS = 20
-REPRISE_MAX = timedelta(days=30)   # un résultat de l'historique n'est repris que s'il a moins de 30 jours
+REPRISE_MAX = timedelta(days=30)
+# Les règles de la recherche ont changé (sexe, métier au féminin) : un résultat plus ancien n'est jamais repris
+DEBUT_REGLES = datetime(2026, 12, 21, 18, 0, tzinfo=timezone.utc)   # un résultat de l'historique n'est repris que s'il a moins de 30 jours
 TYPES = ("experience_min", "age_min", "age_max", "lieu", "metier", "sexe", "texte")
 TYPES_LUS = ("metier", "texte")   # les critères vérifiés par l'IA dans le texte du CV
 POINTS = {"trouve": 1.0, "partiel": 0.5, "absent": 0.0}
@@ -52,7 +55,8 @@ Pour chaque critère, donne :
 - "critere" : le critère en quelques mots, en français courant, avec les mots exacts du recruteur (« dealer », « chieur », « végétarienne »…) : jamais une simple catégorie comme « métier » ou « loisir », jamais le nom du type ;
 - "type" : "experience_min" (un nombre minimum d'années d'expérience), "age_min" (un âge minimum), "age_max" (un âge maximum), "lieu" (l'endroit où vit le candidat), "metier" (le métier ou le poste recherché), "sexe" (seulement si le recruteur demande clairement une femme ou un homme : « une femme », « un homme », « de sexe féminin », « candidate femme ») ou "texte" (tout le reste : compétence, outil, diplôme, langue, loisir, habitude, qualité, religion, alimentation…) ;
 - "valeur" : le nombre pour experience_min, age_min et age_max ; la liste des lieux acceptés pour lieu ; "femme" ou "homme" pour sexe ; null pour texte.
-Un métier écrit au féminin ou au masculin (« une développeuse », « un développeur », « une comptable ») n'est PAS un critère de sexe : écris le métier sous ses deux formes (« Développeur ou développeuse ») et n'ajoute pas de critère "sexe".
+Un métier écrit AU FÉMININ (« une développeuse », « une infirmière », « une comptable », « une cheffe ») veut dire que le recruteur cherche une femme : ajoute un critère "sexe" de valeur "femme", et écris le métier sous ses deux formes (« Développeur ou développeuse Python ») pour que le métier soit trouvé dans tous les CV.
+Un métier écrit au masculin (« un développeur », « un comptable ») est la forme générale du français : il cherche les hommes et les femmes, sans critère "sexe" (sauf si le recruteur écrit clairement « un homme »).
 Si une précision retire ou remplace un critère, applique-la.
 Écris aussi "message" : une phrase courte qui dit au recruteur ce que tu vas rechercher.
 Réponds uniquement en JSON : {"criteres": [{"critere": "...", "type": "...", "valeur": null}], "message": "..."}"""
@@ -520,7 +524,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
         points = sum(POINTS[d["statut"]] for d in detail)
         if points == 0 and criteres:
             continue
-        detail = [sexes[cv_id] for _ in criteres_sexe] + detail   # le sexe, avec sa preuve, en premier
+        avec_sexe = [sexes[cv_id] for _ in criteres_sexe] + detail   # le sexe, avec sa preuve, en premier
         fiche, profil = cand["fiche"], cand["profil"]
         resultats.append({
             "cv_id": cv_id,
@@ -537,12 +541,13 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
             "liens": fiche.get("liens") or [],
             "valide_par_candidat": fiche.get("valide_par_candidat", False),
             "chemin_stockage": cand["chemin_stockage"],
-            "score": round(100 * points / len(criteres)) if criteres else 100,
+            # le sexe (toujours trouvé ici, puisqu'il filtre) compte comme un critère rempli
+            "score": round(100 * (points + len(criteres_sexe)) / (len(criteres) + len(criteres_sexe))),
             # pour départager les scores égaux : d'abord le métier, puis le lieu, puis le reste
             "ordre": (sum(POINTS[d["statut"]] for d, c in zip(detail, criteres) if c["type"] == "metier"),
                       sum(POINTS[d["statut"]] for d, c in zip(detail, criteres) if c["type"] == "lieu")),
-            "nb_trouves": sum(1 for d in detail if d["statut"] == "trouve"),
-            "criteres": detail,
+            "nb_trouves": sum(1 for d in avec_sexe if d["statut"] == "trouve"),
+            "criteres": avec_sexe,
         })
     resultats.sort(key=lambda r: (-r["score"], -r["ordre"][0], -r["ordre"][1], -r["nb_trouves"]))
     for r in resultats:
@@ -647,7 +652,7 @@ def recherche_precedente(supabase, texte: str) -> dict | None:
     La dernière recherche complète faite avec la même demande, il y a moins de 30 jours (None sinon) :
     au-delà, la recherche est refaite en entier (les règles de l'IA ont pu s'améliorer depuis).
     """
-    limite = (datetime.now(timezone.utc) - REPRISE_MAX).isoformat()
+    limite = max(datetime.now(timezone.utc) - REPRISE_MAX, DEBUT_REGLES).isoformat()
     try:
         lignes = supabase.table("recherches").select("id, message, criteres, resultats, cree_le") \
             .eq("texte_normalise", cle_recherche(texte)).eq("statut", "complete").gt("cree_le", limite) \
