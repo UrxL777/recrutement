@@ -6,6 +6,7 @@
 //   - les conversations sont gardées en base (lues ici avec Supabase, chacun ne voit que les siennes) ;
 //     elles disparaissent 30 jours après leur dernier message, ou quand on les supprime
 //   - un message part au serveur (/assistant), qui l'enregistre, fait répondre l'agent et enregistre sa réponse
+//     (l'agent conseille ; il ne lance pas de recherche : elle se fait dans l'onglet « Rechercher »)
 //   - candidat : le CV déposé mais pas encore publié (gardé par le navigateur) est envoyé avec la question,
 //     pour que l'agent le lise aussi
 //   - les réponses sont mises en forme comme dans Open Data (react-markdown : listes, gras ; pas de trait, pas de tableau)

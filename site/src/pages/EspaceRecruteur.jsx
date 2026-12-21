@@ -143,7 +143,8 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
             <span className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ${(CRITERE[c.statut] || CRITERE.absent).classes}`}
               title={(CRITERE[c.statut] || CRITERE.absent).texte} aria-label={(CRITERE[c.statut] || CRITERE.absent).texte}>{(CRITERE[c.statut] || CRITERE.absent).icone}</span>
             <span>
-            <span className="font-medium">{c.critere}</span>
+            {/* le métier écrit selon ce que dit le CV : « Développeuse Python », « Développeur Python », ou les deux formes */}
+            <span className="font-medium">{c.libelle || c.critere}</span>
             {c.traduction && c.preuve ? (
               // CV dans une autre langue : la phrase du CV telle quelle, puis sa traduction entre guillemets
               <span className="text-slate-700"> : <mark className="rounded bg-or/25 px-0.5 font-semibold text-marine">{c.preuve}</mark> « {c.traduction} »</span>
