@@ -13,6 +13,12 @@ La démarche (simple) :
      Tant qu'il y a moins de NB_RESUMES_LUS CV, l'IA les lit tous. Au-delà, la recherche par le sens (RAG,
      calcul local sans token) choisit d'abord les résumés les plus proches de la demande.
   4. Python calcule le score : trouvé = 1, en partie = 0,5, non mentionné = 0 (tous les critères comptent pareil)
+  5. Le sexe (seulement si le recruteur le demande clairement : « une femme », « un homme ») est un FILTRE :
+     seuls restent les candidats dont le CV l'écrit (« Née le », « Né le », « Sexe : F », « Madame »… cherchés
+     par Python ; sinon l'IA lit le début du CV : un métier ou un adjectif accordé au féminin ou au masculin,
+     « Aide-soignante dévouée », « Débrouillard »). Jamais d'après le prénom. Un métier écrit au féminin
+     (« développeuse ») n'est pas un critère de sexe : il cherche les hommes et les femmes, comme LinkedIn.
+     Les candidats dont le CV ne dit pas le sexe ne sont pas montrés ; le message dit combien.
 Pendant ce temps, chaque étape est annoncée au moment où elle commence (signaler) : le site l'affiche
 sous le sablier, comme un compte rendu en direct.
 
@@ -35,7 +41,7 @@ LONGUEUR_MAX_CV = 4000         # caractères du résumé envoyés à l'IA pour c
 CANDIDATS_PAR_APPEL = 8        # résumés lus en un seul appel à l'IA
 NB_RESULTATS = 20
 REPRISE_MAX = timedelta(days=30)   # un résultat de l'historique n'est repris que s'il a moins de 30 jours
-TYPES = ("experience_min", "age_min", "age_max", "lieu", "metier", "texte")
+TYPES = ("experience_min", "age_min", "age_max", "lieu", "metier", "sexe", "texte")
 TYPES_LUS = ("metier", "texte")   # les critères vérifiés par l'IA dans le texte du CV
 POINTS = {"trouve": 1.0, "partiel": 0.5, "absent": 0.0}
 
@@ -44,8 +50,9 @@ Tu reçois sa demande, puis éventuellement ses précisions successives : la der
 Écris la liste complète et à jour des critères recherchés : un critère par idée, sans en oublier et sans en inventer.
 Pour chaque critère, donne :
 - "critere" : le critère en quelques mots, en français courant, avec les mots exacts du recruteur (« dealer », « chieur », « végétarienne »…) : jamais une simple catégorie comme « métier » ou « loisir », jamais le nom du type ;
-- "type" : "experience_min" (un nombre minimum d'années d'expérience), "age_min" (un âge minimum), "age_max" (un âge maximum), "lieu" (l'endroit où vit le candidat) "metier" (le métier ou le poste recherché) ou "texte" (tout le reste : compétence, outil, diplôme, langue, loisir, habitude, qualité, religion, alimentation…) ;
-- "valeur" : le nombre pour experience_min, age_min et age_max ; la liste des lieux acceptés pour lieu ; null pour texte.
+- "type" : "experience_min" (un nombre minimum d'années d'expérience), "age_min" (un âge minimum), "age_max" (un âge maximum), "lieu" (l'endroit où vit le candidat), "metier" (le métier ou le poste recherché), "sexe" (seulement si le recruteur demande clairement une femme ou un homme : « une femme », « un homme », « de sexe féminin », « candidate femme ») ou "texte" (tout le reste : compétence, outil, diplôme, langue, loisir, habitude, qualité, religion, alimentation…) ;
+- "valeur" : le nombre pour experience_min, age_min et age_max ; la liste des lieux acceptés pour lieu ; "femme" ou "homme" pour sexe ; null pour texte.
+Un métier écrit au féminin ou au masculin (« une développeuse », « un développeur », « une comptable ») n'est PAS un critère de sexe : écris le métier sous ses deux formes (« Développeur ou développeuse ») et n'ajoute pas de critère "sexe".
 Si une précision retire ou remplace un critère, applique-la.
 Écris aussi "message" : une phrase courte qui dit au recruteur ce que tu vas rechercher.
 Réponds uniquement en JSON : {"criteres": [{"critere": "...", "type": "...", "valeur": null}], "message": "..."}"""
@@ -131,6 +138,11 @@ def decouper_criteres(messages: list, demander_ia) -> tuple:
             valeur = [str(v).strip() for v in (valeur if isinstance(valeur, list) else [valeur]) if str(v or "").strip()]
             if not valeur:
                 type_critere, valeur = "texte", None
+        elif type_critere == "sexe":
+            valeur = {"femme": "femme", "feminin": "femme", "f": "femme", "homme": "homme", "masculin": "homme",
+                      "m": "homme"}.get(normaliser(valeur))
+            if not valeur:
+                type_critere = "texte"
         else:
             valeur = None
         nom = str(c["critere"]).strip()
@@ -138,7 +150,7 @@ def decouper_criteres(messages: list, demander_ia) -> tuple:
             nom = messages[-1].strip()      # toujours perdu : on cherche avec les mots mêmes du recruteur
         # Expérience et âge : toujours un nom précis (« Au moins 2 ans d'expérience ») ;
         # lieu : le nom de l'IA, sauf si elle a recopié le nom du type
-        if type_critere in ("experience_min", "age_min", "age_max") \
+        if type_critere in ("experience_min", "age_min", "age_max", "sexe") \
                 or normaliser(nom).replace(" ", "_") in TYPES or len(nom) < 3:
             nom = nom_lisible(type_critere, valeur) or nom
         criteres.append({"critere": nom, "type": type_critere, "valeur": valeur})
@@ -161,6 +173,8 @@ def nom_lisible(type_critere: str, valeur) -> str | None:
         return f"{_nombre(valeur)} ans au plus"
     if type_critere == "lieu":
         return "Vit à " + " ou ".join(valeur)
+    if type_critere == "sexe":
+        return "Une femme" if valeur == "femme" else "Un homme"
     return None
 
 
@@ -386,16 +400,83 @@ def verifier_par_ia(criteres: list, a_verifier: list, demander_ia, texte_de=fich
     return resultats, len(rates - set(resultats))
 
 
+# ─── Le sexe, seulement s'il est écrit dans le CV ─────────────────────────────
+
+CONSIGNE_SEXE = """
+Ici, le seul critère est le sexe du candidat (« Une femme » ou « Un homme »). Tu lis le début de son CV.
+"trouve" seulement si le CV l'écrit : une civilité (Mme, Madame, M., Monsieur), « née » ou « né » pour sa naissance,
+« Sexe : F », ou un mot qui le désigne LUI-MÊME accordé au féminin ou au masculin : son métier (« Aide-soignante »,
+« Cheffe cuisinière », « Pharmacienne ») ou un adjectif sur lui (« dévouée », « organisée », « débrouillard »).
+Recopie ce mot (ou ces quelques mots) comme preuve. Un métier écrit pareil au féminin et au masculin (« comptable »,
+« architecte », « Data Engineer ») ne dit rien. Le prénom ne compte JAMAIS : tu ne devines pas le sexe d'après un prénom.
+Si le CV ne dit rien, ou dit l'autre sexe : "absent". "explication" : null."""
+
+
+def sexe_ecrit(texte: str) -> tuple:
+    """(« femme » ou « homme », preuve) si le CV l'écrit clairement (naissance, « Sexe : », civilité en tête) ; sinon (None, None)."""
+    m = re.search(r"\b(sexe|genre)\s*:\s*(féminin|feminin|femme|f|masculin|homme|m)\b", texte, re.I)
+    if m:
+        return ("femme" if m.group(2).lower()[0] == "f" else "homme"), m.group(0)
+    m = re.search(r"\b(née|né)\s+(le|en|à)\b(\s*\d[\d/.\-]*\d)?", texte, re.I)   # « Née le 03/09/1988 »
+    if m:
+        return ("femme" if m.group(1).lower() == "née" else "homme"), m.group(0)
+    m = re.search(r"(?<![\w.])(madame|mademoiselle|mme|mlle|monsieur|m\.)\s+[A-ZÀ-Ý]", texte[:300])
+    if m:
+        return ("homme" if m.group(1).lower() in ("monsieur", "m.") else "femme"), m.group(0)[:-2].strip()
+    return None, None
+
+
+def debut_cv(candidat: dict) -> str:
+    """Le début du CV (où sont l'identité, le métier, le profil) : c'est là que se dit le sexe, quand il est écrit."""
+    titre = (candidat.get("fiche") or {}).get("titre")
+    return (f"Métier : {titre}\n" if titre else "") + (candidat.get("texte_complet") or "")[:1500]
+
+
+def verifier_sexe(critere: dict, candidats: list, demander_ia, signaler=_rien) -> tuple:
+    """Le sexe de chaque candidat, d'après son CV seulement → ({cv_id: {statut, preuve}}, non vérifiés)."""
+    voulu, details, a_lire = critere["valeur"], {}, []
+    for c in candidats:
+        sexe, preuve = sexe_ecrit(c.get("texte_complet") or "")
+        if sexe:
+            details[c["cv_id"]] = {"critere": critere["critere"], "statut": "trouve" if sexe == voulu else "absent",
+                                   "preuve": preuve, "explication": None, "traduction": None}
+        else:
+            a_lire.append(c)
+    rates = 0
+    if a_lire:
+        verifies, rates = verifier_par_ia([critere], a_lire, demander_ia, texte_de=debut_cv, consigne=CONSIGNE_SEXE,
+                                          signaler=signaler)
+        for c in a_lire:
+            v = verifies.get(c["cv_id"], {}).get(critere["critere"], {})
+            ok = v.get("statut") == "trouve"     # « en partie » ne suffit pas : le sexe doit être écrit
+            details[c["cv_id"]] = {"critere": critere["critere"], "statut": "trouve" if ok else "absent",
+                                   "preuve": v.get("preuve") if ok else None, "explication": None, "traduction": None}
+    return details, rates
+
+
 def classer(criteres: list, candidats: list, villes: dict, chercher_passages, demander_ia, signaler=_rien) -> tuple:
     """
     Classe les candidats selon les critères. Rend (les candidats qui remplissent au moins un critère,
-    le nombre de candidats que l'IA n'a pas pu vérifier).
+    le nombre de candidats que l'IA n'a pas pu vérifier, le nombre de candidats écartés parce que leur CV ne dit pas
+    leur sexe, quand le recruteur l'a demandé).
     chercher_passages(vecteur) → [{cv_id, contenu, similarite}] : la recherche par le sens (seulement s'il y a beaucoup de CV).
     """
     par_id = {c["cv_id"]: c for c in candidats}
+    non_verifies = 0
+    sexe = next((c for c in criteres if c["type"] == "sexe"), None)
+    criteres_sexe = [c for c in criteres if c["type"] == "sexe"]
+    criteres = [c for c in criteres if c["type"] != "sexe"]   # le sexe filtre ; il ne compte pas dans le score
     calcules = [c for c in criteres if c["type"] not in TYPES_LUS]
     lus = [c for c in criteres if c["type"] in TYPES_LUS]
-    non_verifies = 0
+
+    # 0. Le sexe (s'il est demandé) : seuls les candidats dont le CV l'écrit restent
+    ecartes = 0
+    if sexe and par_id:
+        signaler("Lecture du sexe écrit dans les CV")
+        sexes, rates = verifier_sexe(sexe, list(par_id.values()), demander_ia, signaler)
+        non_verifies += rates
+        ecartes = sum(1 for cv_id in par_id if sexes[cv_id]["statut"] != "trouve" and sexes[cv_id]["preuve"] is None)
+        par_id = {cv_id: c for cv_id, c in par_id.items() if sexes[cv_id]["statut"] == "trouve"}
 
     # 1. Ce qui se calcule (Python, sans IA) : expérience, âge, lieu
     if calcules and par_id:
@@ -436,8 +517,9 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
     for cv_id, cand in par_id.items():
         detail = [details[cv_id][c["critere"]] for c in criteres]
         points = sum(POINTS[d["statut"]] for d in detail)
-        if points == 0:
+        if points == 0 and criteres:
             continue
+        detail = [sexes[cv_id] for _ in criteres_sexe] + detail   # le sexe, avec sa preuve, en premier
         fiche, profil = cand["fiche"], cand["profil"]
         resultats.append({
             "cv_id": cv_id,
@@ -454,7 +536,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
             "liens": fiche.get("liens") or [],
             "valide_par_candidat": fiche.get("valide_par_candidat", False),
             "chemin_stockage": cand["chemin_stockage"],
-            "score": round(100 * points / len(criteres)),
+            "score": round(100 * points / len(criteres)) if criteres else 100,
             # pour départager les scores égaux : d'abord le métier, puis le lieu, puis le reste
             "ordre": (sum(POINTS[d["statut"]] for d, c in zip(detail, criteres) if c["type"] == "metier"),
                       sum(POINTS[d["statut"]] for d, c in zip(detail, criteres) if c["type"] == "lieu")),
@@ -464,7 +546,7 @@ def classer(criteres: list, candidats: list, villes: dict, chercher_passages, de
     resultats.sort(key=lambda r: (-r["score"], -r["ordre"][0], -r["ordre"][1], -r["nb_trouves"]))
     for r in resultats:
         del r["ordre"]
-    return resultats[:NB_RESULTATS], non_verifies
+    return resultats[:NB_RESULTATS], non_verifies, ecartes
 
 
 # ─── La recherche complète, avec la base ──────────────────────────────────────
@@ -496,6 +578,16 @@ def classer_avec_la_base(criteres: list, candidats: list, supabase, demander_ia,
     return classer(criteres, candidats, villes, chercher_passages, demander_ia, signaler)
 
 
+def note_sexe(criteres: list, ecartes: int) -> str:
+    """« 4 candidats ne sont pas montrés : leur CV ne dit pas si ce sont des femmes. » (rien si personne n'est écarté)."""
+    sexe = next((c for c in criteres if c["type"] == "sexe"), None)
+    if not sexe or not ecartes:
+        return ""
+    qui = "des femmes" if sexe["valeur"] == "femme" else "des hommes"
+    return (f" {ecartes} candidat{'s' if ecartes > 1 else ''} ne {'sont' if ecartes > 1 else 'est'} pas "
+            f"montré{'s' if ecartes > 1 else ''} : leur CV ne dit pas si ce sont {qui}.")
+
+
 def avertir(non_verifies: int) -> str | None:
     """Le recruteur est prévenu si l'IA n'a pas pu lire certains CV (service saturé) : rien n'est caché."""
     return (f"{non_verifies} CV n'ont pas pu être vérifiés (service d'IA saturé) : relancez la recherche dans une minute "
@@ -515,9 +607,10 @@ def rechercher(messages: list, supabase, demander_ia, signaler=_rien, candidats=
     if candidats is None:
         signaler("Chargement des CV")
         candidats = charger_candidats(supabase)
-    resultats, non_verifies = classer_avec_la_base(criteres, candidats, supabase, demander_ia, signaler)
+    resultats, non_verifies, ecartes = classer_avec_la_base(criteres, candidats, supabase, demander_ia, signaler)
     print(f"[RECHERCHE] {len(criteres)} critère(s), {len(candidats)} CV, {len(resultats)} résultat(s), {non_verifies} non vérifié(s)")
-    return {"message": message, "criteres": criteres, "resultats": resultats, "avertissement": avertir(non_verifies)}
+    return {"message": message + note_sexe(criteres, ecartes), "criteres": criteres, "resultats": resultats,
+            "avertissement": avertir(non_verifies)}
 
 
 # ─── L'historique des recherches, qui sert aussi de mémoire ───────────────────
@@ -596,7 +689,7 @@ def rechercher_avec_historique(texte: str, recruteur_id: str, supabase, demander
                 enregistrer_recherche(supabase, recruteur_id, texte, "complete", reponse, reprise_de=precedente["id"])
                 return reponse
             # Des CV sont arrivés (ou ont été corrigés) depuis : on ne lit qu'eux, et on les classe avec les anciens
-            resultats, non_verifies = classer_avec_la_base(precedente["criteres"], nouveaux, supabase, demander_ia, signaler)
+            resultats, non_verifies, _ = classer_avec_la_base(precedente["criteres"], nouveaux, supabase, demander_ia, signaler)
             ids_nouveaux = {c["cv_id"] for c in nouveaux}
             anciens = [r for r in precedente["resultats"] if r.get("cv_id") in actifs and r.get("cv_id") not in ids_nouveaux]
             reponse = {"message": precedente["message"], "criteres": precedente["criteres"],

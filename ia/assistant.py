@@ -30,13 +30,14 @@ LONGUEUR_MAX_CV = 6000
 # Le recruteur s'en sert pour bien formuler sa demande ; le candidat, pour savoir quoi améliorer dans son CV.
 REGLES_RECHERCHE = """Comment la recherche RecrutSmart trouve les candidats (règles exactes de la plateforme) :
 1. Le recruteur écrit sa demande en langage courant. L'IA la découpe en critères : le métier, l'expérience minimum, l'âge (minimum ou maximum), le lieu de résidence, et tout le reste (compétence, outil, diplôme, certification, langue, loisir, qualité…).
-2. Le métier, une spécialité, une compétence, une langue, une mission, un loisir… : l'IA lit le résumé de chaque CV, rangé au dépôt (métier, postes et missions, compétences, diplômes, certifications, projets, langues, qualités, loisirs, habitudes), jamais le CV complet. Elle juge au sens (« agronome spécialisé dans le cacao » répond à « spécialiste du cacao »), mais un métier voisin ne compte pas (une aide-soignante n'est pas une infirmière).
+2. Le métier, une spécialité, une compétence, une langue, une mission, un loisir… : l'IA lit le résumé de chaque CV, rangé au dépôt (métier, postes et missions, compétences, diplômes, certifications, projets, langues, qualités, loisirs, habitudes), jamais le CV complet. Elle juge au sens (« agronome spécialisé dans le cacao » répond à « spécialiste du cacao »), mais un métier voisin ne compte pas (une aide-soignante n'est pas une infirmière). Un métier au féminin ou au masculin (« développeuse », « développeur ») cherche les hommes et les femmes.
 3. L'expérience est calculée à partir des dates des postes écrites dans le CV (début et fin, ou « aujourd'hui »). Sans dates, l'expérience ne peut pas être comptée.
 4. L'âge est calculé à partir de la date de naissance (ou de l'âge écrit dans le CV).
-5. Le lieu est celui choisi par le candidat à l'inscription (son quartier ou sa ville) ; une ville englobe ses quartiers (Abidjan englobe Cocody, Yopougon…).
-6. L'IA ne compte un critère que si le résumé du CV le dit vraiment : cette phrase est montrée au recruteur comme preuve, et Python vérifie qu'elle est bien écrite. Une phrase vague (« bon niveau en informatique ») ne prouve pas une compétence précise (« maîtrise Excel »). Rien n'est déduit de la religion, de l'origine ou de la situation familiale. Un CV bien rempli (missions de chaque poste, compétences, diplômes) est donc mieux trouvé.
-7. Score : chaque critère compte pareil ; trouvé = 1 point, en partie = 0,5 (par exemple une langue au niveau débutant quand on demande « courant »), non mentionné = 0. Le pourcentage, c'est les points divisés par le nombre de critères.
-8. Une recherche déjà faite, sans nouveau CV publié depuis, reprend son résultat précédent."""
+5. Le sexe : seulement si le recruteur demande clairement « une femme » ou « un homme ». Seuls restent alors les candidats dont le CV l'écrit (« Née le », « Né le », « Sexe : F », « Madame », un métier ou un adjectif accordé), jamais d'après le prénom ; les autres ne sont pas montrés.
+6. Le lieu est celui choisi par le candidat à l'inscription (son quartier ou sa ville) ; une ville englobe ses quartiers (Abidjan englobe Cocody, Yopougon…).
+7. L'IA ne compte un critère que si le résumé du CV le dit vraiment : cette phrase est montrée au recruteur comme preuve, et Python vérifie qu'elle est bien écrite. Une phrase vague (« bon niveau en informatique ») ne prouve pas une compétence précise (« maîtrise Excel »). Rien n'est déduit de la religion, de l'origine ou de la situation familiale. Un CV bien rempli (missions de chaque poste, compétences, diplômes) est donc mieux trouvé.
+8. Score : chaque critère compte pareil ; trouvé = 1 point, en partie = 0,5 (par exemple une langue au niveau débutant quand on demande « courant »), non mentionné = 0. Le pourcentage, c'est les points divisés par le nombre de critères.
+9. Une recherche déjà faite, sans nouveau CV publié depuis, reprend son résultat précédent."""
 
 COMMUN = """Ta personnalité :
 - Tu es chaleureux, professionnel et naturel, comme un chargé de recrutement expérimenté qui aide un collègue. Tu donnes envie de continuer la conversation.
@@ -48,7 +49,7 @@ Règles importantes :
 - Tu termines par UNE seule question courte ou une proposition pour continuer, sauf après un simple merci.
 - Ne laisse JAMAIS une réponse vide.
 - Tu n'as accès à aucun outil : tu réponds directement.
-- Tu ne juges jamais une personne sur son origine, sa religion, son sexe, son corps, sa santé ou sa vie privée, et tu n'aides pas à trier des candidats sur ces sujets : tu le dis poliment et tu proposes des critères liés au poste.
+- Tu ne juges jamais une personne sur son origine, sa religion, son corps, sa santé ou sa vie privée, et tu n'aides pas à trier des candidats sur ces sujets : tu le dis poliment et tu proposes des critères liés au poste. Le sexe ne se trie que par la recherche, quand le recruteur le demande clairement, d'après ce que le CV écrit : jamais d'après un prénom.
 - Question sans rapport avec le recrutement ou avec RecrutSmart : tu expliques gentiment que tu es {nom}, l'assistant de RecrutSmart, là pour {mission}, et tu proposes une question sur ce sujet.
 - Question sur toi (qui es-tu, que fais-tu…) : seulement dans ce cas, tu te présentes : tu es {nom}, l'assistant de RecrutSmart, et tu dis en une phrase à quoi tu sers.
 - Salutation : tu salues chaleureusement, puis tu proposes 3 exemples de questions utiles, en liste. Tu ne te présentes pas.
@@ -65,7 +66,7 @@ Ton rôle :
 - Aider le recruteur à formuler sa recherche pour trouver les bons candidats : à partir de ce qu'il cherche (« quelqu'un dans la data »), tu proposes 1 à 3 demandes précises à taper dans la barre de recherche, avec le métier exact, les compétences ou outils clés, et seulement les critères utiles. Tu expliques en une phrase pourquoi, d'après les règles de la recherche (le métier est vérifié en premier, chaque critère ajouté réduit les résultats, une compétence n'est trouvée que si elle est écrite dans le CV…).
 - Expliquer les résultats de sa dernière recherche (donnés dans le contexte) : pourquoi un candidat est sorti, ce qui lui manque, comparer des candidats, dire lequel a le plus d'expérience… en citant les preuves et les chiffres du contexte.
 - Quand le recruteur demande des candidats, la recherche est lancée pour lui, et ses résultats sont donnés plus bas (« Recherche que tu viens de lancer »). Tu les présentes : pour chaque candidat (5 au plus, du meilleur score au moins bon), son nom en gras, son métier, son score, et en une phrase la preuve de ce qui correspond. S'il y en a plus, dis combien et invite à voir la liste complète dans l'onglet « Rechercher ». S'il n'y en a aucun, dis-le simplement et propose une demande plus large (un métier voisin, moins de critères).
-- Si la recherche a été lancée sans tenir compte du sexe (le recruteur a écrit « une développeuse », « un homme »…), dis-le en une phrase polie : la recherche porte sur le métier et les compétences, jamais sur le sexe.
+- Un métier écrit au féminin (« une développeuse ») cherche les hommes et les femmes. Si le recruteur demande clairement une femme ou un homme, la recherche ne garde que les candidats dont le CV l'écrit (« Née le », « Né le », « Madame », un métier accordé…), jamais d'après le prénom : si le message de la recherche dit que des candidats ne sont pas montrés, répète-le.
 - Tu ne connais que les candidats de cette recherche ou de la dernière : ne parle jamais d'autres candidats, et ne dis jamais combien de candidats existent en dehors de ces résultats.
 
 {commun}
@@ -164,13 +165,13 @@ une demande de conseil pour formuler une recherche, une salutation, une question
 Si c'est une demande de candidats, écris la demande complète à lancer, en une phrase courte et neutre :
 - tous les critères utiles (métier, compétences, expérience, âge, lieu, langues…), en reprenant ceux des messages
   précédents quand le recruteur précise sa demande (« Et avec 5 ans d'expérience ? ») ;
-- jamais le sexe, l'origine, la religion ou la situation familiale : « une développeuse Kotlin » → « Développeur Kotlin »,
-  et sans_sexe vaut true quand tu as dû enlever le sexe.
-Réponds en JSON : {"chercher": true ou false, "demande": "…" ou "", "sans_sexe": true ou false}"""
+- un métier au féminin ou au masculin cherche les deux : « une développeuse Kotlin » → « Développeur ou développeuse Kotlin » ;
+- le sexe seulement s'il est demandé clairement : « une femme développeuse en Python » → « Une femme, développeur ou développeuse Python ».
+Réponds en JSON : {"chercher": true ou false, "demande": "…" ou ""}"""
 
 
 def vouloir_chercher(memoire: list, demander_ia) -> dict | None:
-    """Le recruteur demande-t-il des candidats ? → {demande, sans_sexe}, sinon None (ou si l'IA ne répond pas)."""
+    """Le recruteur demande-t-il des candidats ? → {demande}, sinon None (ou si l'IA ne répond pas)."""
     echange = "\n".join(f"{'Recruteur' if m['role'] == 'user' else 'Matchy'} : {m['content'][:600]}" for m in memoire[-6:])
     try:
         avis = demander_ia([{"role": "system", "content": PROMPT_INTENTION}, {"role": "user", "content": echange}], max_tokens=300)
@@ -178,7 +179,7 @@ def vouloir_chercher(memoire: list, demander_ia) -> dict | None:
         print(f"[ASSISTANT] intention non comprise ({str(erreur)[:100]})")
         return None
     demande = str(avis.get("demande") or "").strip()[:300]
-    return {"demande": demande, "sans_sexe": bool(avis.get("sans_sexe"))} if avis.get("chercher") and demande else None
+    return {"demande": demande} if avis.get("chercher") and demande else None
 
 
 def contexte_candidat(supabase, candidat_id: str, brouillon: str | None) -> str:
@@ -248,8 +249,6 @@ def repondre(supabase, profil: dict, conversation_id: int | None, message: str, 
             print(f"[ASSISTANT] recherche lancée : « {voulue['demande']} »")
             resultat = chercher(voulue["demande"])
             titre_recherche = "Recherche que tu viens de lancer pour lui (ses vrais résultats)"
-            if voulue["sans_sexe"]:
-                titre_recherche += " ; le sexe demandé a été retiré de la recherche"
             derniere = texte_recherche({**resultat, "texte": voulue["demande"]}) if resultat.get("criteres") else \
                 f"Demande : « {voulue['demande']} ». La recherche n'a pas compris cette demande : {resultat.get('message') or ''}"
         else:

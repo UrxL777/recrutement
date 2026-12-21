@@ -20,7 +20,7 @@ const TEXTES = {
     histoires: [
       ['/images/2-entretien.jpg', 'Un recruteur échange avec un candidat pendant un entretien', 'LE CV LU EN ENTIER', 'L\'IA lit chaque CV comme vous le feriez',
         'Elle ne cherche pas seulement des mots-clés : elle comprend le sens. « Agronome spécialisé dans le cacao » répond à « spécialiste du cacao ».',
-        ['Les CV dans toutes les langues, traduits pour vous', 'L\'âge, l\'expérience et le lieu calculés, jamais devinés', 'Aucun préjugé : religion, origine ou sexe ne comptent pas']],
+        ['Les CV dans toutes les langues, traduits pour vous', 'L\'âge, l\'expérience et le lieu calculés, jamais devinés', 'Aucun préjugé : la religion et l\'origine ne comptent jamais']],
       ['/images/4-reunion-presentation.jpg', 'Une réunion : un homme présente un écran devant une équipe assise autour de la table', 'DES PREUVES, PAS DES PROMESSES', 'Vous savez pourquoi chaque profil correspond',
         'Pour chaque critère, une phrase vous montre ce que dit le CV, avec les mots importants surlignés.',
         ['Un score clair : 100 % quand tout est écrit', '« Le CV le laisse supposer » quand c\'est moins sûr', 'Les autres compétences du candidat, en bonus']],
