@@ -258,11 +258,8 @@ def parler_a_l_assistant(demande: DemandeAssistant, authorization: str | None = 
     if not message:
         raise HTTPException(status_code=422, detail="Écrivez votre message.")
     try:
-        # Recruteur : s'il demande des candidats, Matchy lance la vraie recherche (enregistrée dans l'historique)
-        chercher = (lambda texte: recherche.rechercher_avec_historique(texte, utilisateur_id, supabase, demander_ia)) \
-            if profil.data["role"] == "recruteur" else None
         return assistant.repondre(supabase, profil.data, demande.conversation_id, message,
-                                  (demande.brouillon_cv or "")[:8000] or None, demander_texte, demander_ia, chercher)
+                                  (demande.brouillon_cv or "")[:8000] or None, demander_texte)
     except LookupError as erreur:
         raise HTTPException(status_code=404, detail=str(erreur))
     except Exception as erreur:

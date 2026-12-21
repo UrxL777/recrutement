@@ -7,10 +7,9 @@ La démarche :
   2. le contexte dépend de qui parle :
        - recruteur : comment la recherche fonctionne (pour l'aider à bien formuler sa demande)
                      + sa dernière recherche et ses résultats (pour répondre sur ces candidats).
-                     Quand il demande des candidats (« J'ai besoin d'un développeur Kotlin »), l'IA le comprend
-                     (vouloir_chercher), Matchy lance LA VRAIE RECHERCHE (la même que la barre « Rechercher »,
-                     enregistrée dans l'historique) et répond avec ses vrais résultats : il n'invente jamais un candidat
-                     ni un « aucun candidat »
+                     Matchy ne lance PAS de recherche : la conversation sert aux conseils. Quand le recruteur demande
+                     des candidats, il donne la demande à taper dans l'onglet « Rechercher », sans jamais inventer
+                     un candidat ni un « aucun candidat »
        - candidat  : comment les recruteurs le trouvent (les mêmes règles que la recherche)
                      + son CV publié et sa fiche, et le CV qu'il vient de déposer s'il n'est pas encore publié
   3. la mémoire : les derniers messages de la conversation, relus dans la base
@@ -65,15 +64,15 @@ PROMPT_RECRUTEUR = """Tu es {nom}, l'assistant des recruteurs sur RecrutSmart, u
 Ton rôle :
 - Aider le recruteur à formuler sa recherche pour trouver les bons candidats : à partir de ce qu'il cherche (« quelqu'un dans la data »), tu proposes 1 à 3 demandes précises à taper dans la barre de recherche, avec le métier exact, les compétences ou outils clés, et seulement les critères utiles. Tu expliques en une phrase pourquoi, d'après les règles de la recherche (le métier est vérifié en premier, chaque critère ajouté réduit les résultats, une compétence n'est trouvée que si elle est écrite dans le CV…).
 - Expliquer les résultats de sa dernière recherche (donnés dans le contexte) : pourquoi un candidat est sorti, ce qui lui manque, comparer des candidats, dire lequel a le plus d'expérience… en citant les preuves et les chiffres du contexte.
-- Quand le recruteur demande des candidats, la recherche est lancée pour lui, et ses résultats sont donnés plus bas (« Recherche que tu viens de lancer »). Tu les présentes : pour chaque candidat (5 au plus, du meilleur score au moins bon), son nom en gras, son métier, son score, et en une phrase la preuve de ce qui correspond. S'il y en a plus, dis combien et invite à voir la liste complète dans l'onglet « Rechercher ». S'il n'y en a aucun, dis-le simplement et propose une demande plus large (un métier voisin, moins de critères).
-- Le sexe demandé (« une femme », « un homme », « une comptable », « un développeur », « une développeuse ») : la recherche montre d'abord les candidats dont le CV dit ce sexe (« Née le », « Né le », « Madame », un mot accordé), puis, à la suite, ceux dont le CV ne dit rien ; jamais ceux dont le CV dit l'autre sexe, et jamais d'après le prénom. Si le message de la recherche dit que des candidats sont montrés à la suite, répète-le. Pour un candidat dont le CV ne dit rien, n'écris ni « il » ni « elle » ni un métier accordé : son prénom et « développeur ou développeuse ».
-- Tu ne connais que les candidats de cette recherche ou de la dernière : ne parle jamais d'autres candidats, et ne dis jamais combien de candidats existent en dehors de ces résultats.
+- Tu ne lances pas de recherche et tu n'as accès à aucun CV : la recherche se fait dans l'onglet « Rechercher ». Quand le recruteur demande des candidats (« J'ai besoin d'un développeur Kotlin »), tu lui donnes la demande à taper dans la barre de recherche, en gras sur sa propre ligne, et tu l'invites à aller dans l'onglet « Rechercher ». Tu ne dis JAMAIS s'il existe ou non des candidats, ni combien : tu ne le sais pas.
+- Le sexe demandé (« une femme », « un homme », « une comptable », « un développeur », « une développeuse ») : la recherche montre d'abord les candidats dont le CV dit ce sexe (« Née le », « Né le », « Madame », un mot accordé), puis, à la suite, ceux dont le CV ne dit rien ; jamais ceux dont le CV dit l'autre sexe, et jamais d'après le prénom. Garde les mots du recruteur sur le sexe dans la demande que tu proposes.
+- Tu ne connais que les candidats de sa dernière recherche (plus bas) : ne parle jamais d'autres candidats.
 
 {commun}
 
 {regles}
 
-{titre_recherche} :
+Sa dernière recherche :
 {derniere}"""
 
 PROMPT_CANDIDAT = """Tu es {nom}, l'assistant des candidats sur RecrutSmart, une plateforme de recrutement en Côte d'Ivoire. Tu parles à {qui}.
@@ -157,31 +156,6 @@ def texte_recherche(r: dict) -> str:
     return "\n".join(morceaux)
 
 
-PROMPT_INTENTION = """Tu lis une conversation entre un recruteur et Matchy, l'assistant de RecrutSmart.
-Décide si le DERNIER message du recruteur demande de trouver des candidats (« J'ai besoin d'un développeur Kotlin »,
-« Trouve-moi une comptable à Cocody », « Et avec 5 ans d'expérience ? » juste après une recherche).
-Ce n'est PAS une demande de candidats : une question sur des résultats déjà donnés (« Lequel a le plus d'expérience ? »),
-une demande de conseil pour formuler une recherche, une salutation, une question sur RecrutSmart.
-Si c'est une demande de candidats, écris la demande complète à lancer, en une phrase courte et neutre :
-- tous les critères utiles (métier, compétences, expérience, âge, lieu, langues…), en reprenant ceux des messages
-  précédents quand le recruteur précise sa demande (« Et avec 5 ans d'expérience ? ») ;
-- garde exactement les mots du recruteur sur le sexe (« femme », « homme », « un », « une », la forme du métier) :
-  « une développeuse Kotlin » reste « Une développeuse Kotlin », « un comptable » reste « Un comptable ».
-Réponds en JSON : {"chercher": true ou false, "demande": "…" ou ""}"""
-
-
-def vouloir_chercher(memoire: list, demander_ia) -> dict | None:
-    """Le recruteur demande-t-il des candidats ? → {demande}, sinon None (ou si l'IA ne répond pas)."""
-    echange = "\n".join(f"{'Recruteur' if m['role'] == 'user' else 'Matchy'} : {m['content'][:600]}" for m in memoire[-6:])
-    try:
-        avis = demander_ia([{"role": "system", "content": PROMPT_INTENTION}, {"role": "user", "content": echange}], max_tokens=300)
-    except Exception as erreur:
-        print(f"[ASSISTANT] intention non comprise ({str(erreur)[:100]})")
-        return None
-    demande = str(avis.get("demande") or "").strip()[:300]
-    return {"demande": demande} if avis.get("chercher") and demande else None
-
-
 def contexte_candidat(supabase, candidat_id: str, brouillon: str | None) -> str:
     """Le CV publié du candidat (texte et fiche), et le CV déposé pas encore publié (envoyé par le site)."""
     morceaux = []
@@ -211,13 +185,11 @@ def effacer_anciennes(supabase) -> None:
 
 
 def repondre(supabase, profil: dict, conversation_id: int | None, message: str, brouillon: str | None,
-             demander_texte, demander_ia=None, chercher=None) -> dict:
+             demander_texte) -> dict:
     """
     Enregistre le message, fait répondre l'assistant, enregistre sa réponse.
     profil : {id, role, prenom, nom}. demander_texte(messages) → la réponse de l'IA, en texte.
-    Recruteur : demander_ia (réponse JSON) comprend s'il demande des candidats ; chercher(texte) lance alors la vraie
-    recherche (celle de la barre « Rechercher », enregistrée dans l'historique) et rend son résultat.
-    Rend {conversation_id, titre, reponse, recherche} (recherche : la demande lancée, ou None).
+    Rend {conversation_id, titre, reponse}.
     """
     effacer_anciennes(supabase)
     maintenant = datetime.now(timezone.utc).isoformat()
@@ -241,20 +213,10 @@ def repondre(supabase, profil: dict, conversation_id: int | None, message: str, 
                for m in reversed(anciens)]
 
     qui = f"{profil.get('prenom') or ''} {profil.get('nom') or ''}".strip() or "un utilisateur"
-    voulue = None
     if profil["role"] == "recruteur":
         commun = COMMUN.format(nom=NOM_ASSISTANT, mission="aider à trouver les bons candidats et à comprendre les résultats de la recherche")
-        voulue = vouloir_chercher(memoire, demander_ia) if demander_ia and chercher else None
-        if voulue:
-            print(f"[ASSISTANT] recherche lancée : « {voulue['demande']} »")
-            resultat = chercher(voulue["demande"])
-            titre_recherche = "Recherche que tu viens de lancer pour lui (ses vrais résultats)"
-            derniere = texte_recherche({**resultat, "texte": voulue["demande"]}) if resultat.get("criteres") else \
-                f"Demande : « {voulue['demande']} ». La recherche n'a pas compris cette demande : {resultat.get('message') or ''}"
-        else:
-            titre_recherche, derniere = "Sa dernière recherche", contexte_recruteur(supabase, profil["id"])
         systeme = PROMPT_RECRUTEUR.format(nom=NOM_ASSISTANT, qui=f"{qui}, recruteur", commun=commun,
-                                          regles=REGLES_RECHERCHE, titre_recherche=titre_recherche, derniere=derniere)
+                                          regles=REGLES_RECHERCHE, derniere=contexte_recruteur(supabase, profil["id"]))
     else:
         commun = COMMUN.format(nom=NOM_ASSISTANT, mission="aider les candidats à améliorer leur CV pour être trouvés par les recruteurs")
         systeme = PROMPT_CANDIDAT.format(nom=NOM_ASSISTANT, qui=f"{qui}, candidat", commun=commun,
@@ -267,5 +229,4 @@ def repondre(supabase, profil: dict, conversation_id: int | None, message: str, 
         {"conversation_id": conversation_id, "role": "assistant", "contenu": reponse}).execute()
     supabase.table("conversations_assistant").update({"mis_a_jour_le": maintenant}).eq("id", conversation_id).execute()
     print(f"[ASSISTANT] {profil['role']} · conversation {conversation_id} · {len(memoire)} message(s) en mémoire")
-    return {"conversation_id": conversation_id, "titre": titre, "reponse": reponse,
-            "recherche": voulue["demande"] if voulue else None}
+    return {"conversation_id": conversation_id, "titre": titre, "reponse": reponse}
