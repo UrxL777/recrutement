@@ -1,9 +1,9 @@
-# Le serveur IA de RecrutSmart, emballé pour être hébergé en ligne (Hugging Face Spaces, Docker).
+# Le serveur IA de RecrutSmart, emballé pour être hébergé en ligne (Railway, comme opendata ; marche aussi sur Hugging Face Spaces).
 # Démarche :
 #   1. un Python léger, puis les bibliothèques de requirements.txt
 #   2. le modèle qui transforme les textes en vecteurs (fastembed) est téléchargé UNE FOIS, à la construction :
 #      le serveur démarre ensuite sans rien télécharger
-#   3. le serveur écoute sur le port 7860 (celui qu'attend Hugging Face)
+#   3. le serveur écoute sur le port donné par l'hébergeur (variable PORT de Railway), sinon 7860 (Hugging Face)
 # Les clés (SUPABASE_URL, SUPABASE_SERVICE_KEY, GROQ_API_KEY) ne sont JAMAIS ici : elles sont rangées dans les
 # « secrets » de l'hébergeur, et lues par main.py au démarrage.
 FROM python:3.12-slim
@@ -25,4 +25,4 @@ RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-tran
 COPY --chown=recrut *.py .
 
 EXPOSE 7860
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD uvicorn main:app --host 0.0.0.0 --port ${PORT:-7860}
