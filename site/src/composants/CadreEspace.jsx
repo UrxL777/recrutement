@@ -3,8 +3,9 @@
 //   - sur ordinateur : un haut de page bleu marine avec le menu, le titre de l'écran et, à droite, les photos
 //     en diaporama, en couleur, fondues dans le bleu (comme l'image Pinterest « Auréa ») ; une vague en bas ;
 //     puis le contenu, puis le pied de page (Navigation, Aide, Contact)
-//   - sur téléphone : le même haut de page (plus court, les photos derrière le texte), le même accueil et le même
-//     pied de page ; le menu passe en barre en bas de l'écran (Onglets), avec l'accueil en premier
+//   - sur téléphone : le même haut de page (plus court, les photos derrière le texte) et le même accueil ;
+//     le menu passe en barre en bas de l'écran (Onglets), avec l'accueil en premier ; pas de pied de page,
+//     qui ferait doublon avec ce menu
 //   - l'écran affiché reste dans l'adresse (?onglet=…) : « Retour » du navigateur passe d'un écran à l'autre
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -88,12 +89,12 @@ function HautDePage({ profil, menu, actif, onChanger, titre, texte, accueil, bou
   )
 }
 
-// Le pied de page (ordinateur et téléphone ; sur téléphone, il laisse la place à la barre du menu en bas)
+// Le pied de page (ordinateur seulement : sur téléphone, le menu du bas fait déjà la navigation)
 function PiedDePage({ menu, onChanger }) {
   const ouvrirAssistant = useOuvrirAssistant()
   const lien = 'text-left text-[#c4d2f0] hover:text-or'
   return (
-    <footer className="bg-marine pb-[calc(76px+env(safe-area-inset-bottom))] text-[#c4d2f0] sm:pb-0">
+    <footer className="hidden bg-marine text-[#c4d2f0] sm:block">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 pt-13 pb-10 sm:grid-cols-2 lg:grid-cols-4">
         <div className="grid content-start gap-3">
           <Logo clair />
@@ -130,7 +131,7 @@ export default function CadreEspace({ profil, menu, actif, onChanger, entetes, a
     <>
       <HautDePage profil={profil} menu={[{ id: 'accueil', texte: 'Accueil' }, ...menu]} actif={actif} onChanger={onChanger}
         titre={titre} texte={texte} accueil={actif === 'accueil'} bouton={accueil.bouton} onBouton={accueil.onBouton} />
-      <main className={`relative mx-auto max-w-6xl px-4 pb-12 sm:pb-16 ${actif === 'accueil' ? 'pt-0' : 'pt-2'}`}>
+      <main className={`relative mx-auto max-w-6xl px-4 pb-28 sm:pb-16 ${actif === 'accueil' ? 'pt-0' : 'pt-2'}`}>
         {children}
       </main>
       <Onglets actif={actif} onChanger={onChanger} onglets={[{ id: 'accueil', texte: 'Accueil', icone: ICONES.accueil, teinte: 'bleu' }, ...menu]} />
