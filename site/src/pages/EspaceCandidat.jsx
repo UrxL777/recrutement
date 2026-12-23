@@ -15,9 +15,9 @@ import { extraireTexte, TAILLE_MAX_MO, typeDuFichier } from '../extraction'
 import { useNavigationEspace } from '../composants/navigationEspace'
 import Assistant from '../composants/Assistant'
 import { ICONES } from '../composants/Onglets'
-import CadreEspace, { useEcranLarge } from '../composants/CadreEspace'
+import CadreEspace from '../composants/CadreEspace'
 import AccueilEspace from '../composants/AccueilEspace'
-import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
+import { IconeBulle, IconeCandidatures, IconeCroix, IconeDocument, IconeEnvoyer, IconeFiche, IconeMiseAJour, IconeOeil, IconeOffre, IconeRecommencer, IconeValider, TitrePage } from '../composants/Icones'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import { effacerBrouillon, garderBrouillon, lireBrouillon } from '../composants/brouillon'
 
@@ -313,8 +313,7 @@ function MonCv({ profil, offres, candidatures, allerA }) {
 
   return (
     <div>
-      {/* sur ordinateur, le bonjour est dans le haut de page bleu marine */}
-      <h1 className="mb-1 flex items-center gap-2.5 text-2xl font-bold sm:hidden">Bonjour {profil.prenom} <MainSalut /></h1>
+      {/* le bonjour et le titre sont dans le haut de page bleu marine */}
       <p className="mb-6 text-slate-600">{publie ? 'Votre CV est en ligne : les recruteurs vous trouvent grâce à tout son contenu.' : "Déposez votre CV : il est lu et rangé en fiche. Rien n'est publié avant votre accord."}</p>
 
       {montrerDepot && <Depot onFichier={deposer} dejaUnCv={Boolean(publie)} occupe={Boolean(occupe)} champFichier={champFichier} />}
@@ -449,9 +448,9 @@ function OffresRecues({ offres, refusees, onRepondu }) {
 
 // ── L'espace candidat : les trois onglets ──
 export default function EspaceCandidat({ profil }) {
-  const large = useEcranLarge()   // sur ordinateur, l'espace s'ouvre sur l'accueil ; sur téléphone, directement sur Mon CV
-  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace(large ? 'accueil' : 'cv')   // dans l'adresse : « Retour » marche
-  const vu = onglet === 'accueil' && !large ? 'cv' : onglet   // pas d'accueil sur téléphone
+  // l'espace s'ouvre sur l'accueil, sur ordinateur comme sur téléphone
+  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace('accueil')   // dans l'adresse : « Retour » marche
+  const vu = onglet
   const [contacts, setContacts] = useState([])
   const [nonLus, setNonLus] = useState({})     // contact_id → nombre de messages reçus non lus
 

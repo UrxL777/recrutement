@@ -50,3 +50,8 @@ h1, h2, h3 { font-family: var(--font-titre); letter-spacing: -0.01em; }
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%); mask-image: linear-gradient(90deg, transparent 0%, #000 38%); }
 .photo-fondue::after { content: ''; position: absolute; inset: 0;
   background: linear-gradient(180deg, rgba(11,31,68,.75) 0%, rgba(11,31,68,0) 22%, rgba(11,31,68,0) 75%, rgba(11,31,68,.45) 100%); }
+/* sur téléphone, la photo occupe tout le haut de page, derrière le texte, assombrie pour qu'il reste lisible */
+@media (max-width: 639px) {
+  .photo-fondue { width: 100%; -webkit-mask-image: none; mask-image: none; }
+  .photo-fondue::after { background: linear-gradient(180deg, rgba(11,31,68,.82) 0%, rgba(11,31,68,.62) 45%, rgba(11,31,68,.88) 100%); }
+}
