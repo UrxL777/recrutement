@@ -16,12 +16,12 @@ import { appelerServeurEnDirect, ouvrirCv, supabase } from '../supabase'
 import { dureeLisible } from './EspaceCandidat'
 import { useNavigationEspace } from '../composants/navigationEspace'
 import { ICONES as ICONES_MENU } from '../composants/Onglets'
-import CadreEspace, { useEcranLarge } from '../composants/CadreEspace'
+import CadreEspace from '../composants/CadreEspace'
 import AccueilEspace from '../composants/AccueilEspace'
 import Messagerie, { Avatar, dateCourte } from '../composants/Messagerie'
 import Sablier from '../composants/Sablier'
 import Assistant, { NOM_ASSISTANT } from '../composants/Assistant'
-import { IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeValider, MainSalut, TitrePage } from '../composants/Icones'
+import { IconeBulle, IconeCroix, IconeEnvoyer, IconeLoupe, IconeOeil, IconeValider, TitrePage } from '../composants/Icones'
 
 const CLE = 'recherche_recrutsmart'
 // Chaque critère : une pastille dessinée (pas d'emoji) — trouvé (vert), en partie (or), absent (gris)
@@ -176,7 +176,7 @@ function CarteCandidat({ r, nbCriteres, onErreur, contact, onContacter, onConver
   )
 }
 
-function Recherche({ prenom, contacts, onContacter, onConversation }) {
+function Recherche({ contacts, onContacter, onConversation }) {
   const memoire = lireMemoire()
   // Anciennes recherches gardées par le navigateur (avant le retrait d'« Affiner ») : la demande était la 1re de la liste
   const [demande, setDemande] = useState(memoire?.demande || memoire?.messages?.[0] || '')   // la recherche affichée
@@ -211,9 +211,7 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
 
   return (
     <div>
-      {/* sur ordinateur, le bonjour et l'explication sont dans le haut de page bleu marine */}
-      <h1 className="flex items-center gap-2.5 text-2xl font-bold sm:hidden">Bonjour {prenom} <MainSalut /></h1>
-      <p className="mt-1 text-slate-600 sm:hidden">Trouvez le bon candidat : décrivez le profil comme à un collègue (métier, compétences, expérience, lieu, et tout autre critère). L'IA lit tous les CV et vous montre les preuves.</p>
+      {/* le bonjour et l'explication sont dans le haut de page bleu marine */}
 
       {/* 1. La barre de recherche : la seule. Pour chercher autre chose, on réécrit dedans et on relance */}
       <form noValidate onSubmit={(e) => { e.preventDefault(); chercher() }} className="mt-6 flex sm:mt-0 flex-col gap-3 md:flex-row md:items-start">
@@ -273,9 +271,9 @@ function Recherche({ prenom, contacts, onContacter, onConversation }) {
 
 // ── L'espace recruteur : les trois onglets ──
 export default function EspaceRecruteur({ profil }) {
-  const large = useEcranLarge()   // sur ordinateur, l'espace s'ouvre sur l'accueil ; sur téléphone, directement sur la recherche
-  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace(large ? 'accueil' : 'rechercher')   // dans l'adresse : « Retour » marche
-  const vu = onglet === 'accueil' && !large ? 'rechercher' : onglet   // pas d'accueil sur téléphone
+  // l'espace s'ouvre sur l'accueil, sur ordinateur comme sur téléphone
+  const { onglet, ouverte, allerA, ouvrir, fermer, ouvrirDans } = useNavigationEspace('accueil')   // dans l'adresse : « Retour » marche
+  const vu = onglet
   const [contacts, setContacts] = useState([])
   const [cvs, setCvs] = useState({})           // candidat_id → { chemin, titre, annees }
   const [nonLus, setNonLus] = useState({})     // contact_id → messages reçus non lus
@@ -349,7 +347,7 @@ export default function EspaceRecruteur({ profil }) {
 
       {/* Les trois onglets restent en place (seul l'onglet choisi est visible) : en passant de l'un à l'autre,
           rien n'est rechargé ni perdu (recherche en cours, message en cours d'écriture…) */}
-      <div hidden={vu !== 'rechercher'}><Recherche prenom={profil.prenom} contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} /></div>
+      <div hidden={vu !== 'rechercher'}><Recherche contacts={contacts} onContacter={setAContacter} onConversation={ouvrirConversation} /></div>
 
       <div hidden={vu !== 'recrutements'}>
         <TitrePage icone={<IconeBulle taille={22} />} couleur="bg-violet-100 text-violet-600" titre="Mes recrutements">Une conversation par candidat contacté. « CV » ouvre son CV sans entrer dans la conversation.</TitrePage>
